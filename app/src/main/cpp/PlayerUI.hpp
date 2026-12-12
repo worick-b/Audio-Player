@@ -51,6 +51,7 @@ public:
 
     bool sideMenuOpen = false;
     bool menuOpenedThisFrame = false;
+    bool dirChangedThisFrame = false;
     bool needsStoragePermission = false;
     std::string configFilePath;
     std::string appVersion = "1.0.0";
@@ -95,6 +96,7 @@ public:
     }
 
     void RefreshDirectory() {
+        dirChangedThisFrame = true;
         subDirs.clear();
         mediaFiles.clear();
         std::error_code ec;
@@ -200,18 +202,22 @@ public:
                 menuOpenedThisFrame = sideMenuOpen;
             }
 
-            std::error_code ec;
-            fs::path lim = fs::weakly_canonical(rootLimit, ec);
-            fs::path cur = fs::weakly_canonical(currentDir, ec);
-            std::string folderName = (cur == lim) ? "Armazenamento Interno" : currentDir.filename().string();
+            fs::path lim = rootLimit.lexically_normal();
+            fs::path cur = currentDir.lexically_normal();
+            bool atRoot = (cur == lim) || cur.empty();
+            std::string folderName = atRoot ? "Armazenamento Interno" : cur.filename().string();
             std::string loc = std::string(KTUI_Icons::Folder) + "  " + folderName;
             ctx.AlignText().TextColored(ctx.style.text, loc, true);
 
-            if (cur != lim && cur.has_parent_path()) {
+            if (!atRoot && cur.has_parent_path()) {
                 ctx.SameLineRight(96);
                 std::string backBtn = std::string(KTUI_Icons::ChevronLeft) + " Voltar";
                 if (ctx.Button(backBtn, 96, 32, ctx.style.secondaryBtn, ctx.style.secondaryBtnHover)) {
-                    currentDir = cur.parent_path();
+                    fs::path parent = cur.parent_path().lexically_normal();
+                    std::string limStr = lim.string();
+                    std::string parStr = parent.string();
+                    bool insideRoot = (parStr.rfind(limStr, 0) == 0);
+                    currentDir = insideRoot ? parent : lim;
                     RefreshDirectory();
                     if (onSaveConfig) onSaveConfig();
                 }
@@ -225,6 +231,9 @@ public:
         int listH = std::max(140, ctx.GetLogicalHeight() - 155 - playerReserveDp - safeBottomDp);
 
         if (auto c = ctx.Child("folder_browser", -1, listH, true)) {
+            if (dirChangedThisFrame) {
+                return;
+            }
             if (subDirs.empty() && mediaFiles.empty()) {
                 ctx.TextColored(ctx.style.textDim, "Nenhuma pasta ou mídia suportada aqui.");
                 return;
@@ -486,6 +495,7 @@ public:
         RenderModals(ctx);
         RenderSideMenu(ctx);
         menuOpenedThisFrame = false;
+        dirChangedThisFrame = false;
     }
 };
 
