@@ -7,7 +7,6 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.media.AudioAttributes;
@@ -145,22 +144,9 @@ public class PlaybackService extends Service {
         return null;
     }
 
-    public void updateNotification(String title, String artist, boolean isPlaying, long posMs, long durMs, float speed, byte[] coverBytes) {
+    public void updateNotification(String title, String artist, boolean isPlaying, long posMs, long durMs, float speed) {
         syncFocus(isPlaying);
         Bitmap art = fallbackArt;
-        if (coverBytes != null && coverBytes.length > 0) {
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.length, bounds);
-            int sample = 1;
-            while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) {
-                sample *= 2;
-            }
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = sample;
-            Bitmap decoded = BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.length, opts);
-            if (decoded != null) art = decoded;
-        }
 
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
