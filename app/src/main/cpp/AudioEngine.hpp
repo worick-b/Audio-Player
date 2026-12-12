@@ -33,7 +33,6 @@ namespace WorickBPlayer {
 struct TrackMetadata {
     std::string title;
     std::string artist;
-    std::vector<uint8_t> coverArtBytes;
 };
 
 class AudioEngine {
@@ -122,14 +121,6 @@ public:
         meta.artist = "Worick B. Audio Player";
         if (AVDictionaryEntry* t = av_dict_get(fmt->metadata, "title", nullptr, 0); t && t->value) meta.title = t->value;
         if (AVDictionaryEntry* a = av_dict_get(fmt->metadata, "artist", nullptr, 0); a && a->value) meta.artist = a->value;
-
-        for (unsigned int i = 0; i < fmt->nb_streams; ++i) {
-            AVStream* s = *(fmt->streams + i);
-            if ((s->disposition & AV_DISPOSITION_ATTACHED_PIC) && s->attached_pic.data && s->attached_pic.size > 0) {
-                meta.coverArtBytes.assign(s->attached_pic.data, s->attached_pic.data + s->attached_pic.size);
-                break;
-            }
-        }
 
         {
             std::lock_guard<std::mutex> lock(metaMutex);
