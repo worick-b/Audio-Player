@@ -111,12 +111,6 @@ public class PlaybackService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        if (!currentlyPlaying) {
-            nativeMediaCommand(3);
-            abandonFocus();
-            stopForeground(true);
-            stopSelf();
-        }
         super.onTaskRemoved(rootIntent);
     }
 
