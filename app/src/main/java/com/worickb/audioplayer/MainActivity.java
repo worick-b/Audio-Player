@@ -138,11 +138,11 @@ public class MainActivity extends Activity {
         if (svc != null) svc.setIgnoreAudioFocus(ignore);
     }
 
-    public void syncMediaNotification(String title, String artist, boolean playing, long posMs, long durMs, float speed) {
+    public void syncMediaNotification(String title, String artist, boolean playing, long posMs, long durMs, float speed, int repeatMode) {
         runOnUiThread(() -> {
             PlaybackService svc = PlaybackService.getInstance();
             if (svc != null) {
-                svc.updateNotification(title, artist, playing, posMs, durMs, speed);
+                svc.updateNotification(title, artist, playing, posMs, durMs, speed, repeatMode);
             }
         });
     }
