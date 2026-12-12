@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
             try {
                 String apiBase = "https://github.com";
                 String webBase = "https://github.com";
-                URL url = new URL(apiBase + "/repos/worick-b/Worick-B-Audio-Player/releases/latest");
+                URL url = new URL(apiBase + "/repos/worick-b/Audio-Player/releases/latest");
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
                 conn.setRequestProperty("Accept", "application/vnd.github+json");
@@ -164,7 +164,7 @@ public class MainActivity extends Activity {
                     String json = sb.toString();
                     String tag = extractJsonField(json, "tag_name");
                     String htmlUrl = extractJsonField(json, "html_url");
-                    if (htmlUrl.isEmpty()) htmlUrl = webBase + "/worick-b/Worick-B-Audio-Player/releases";
+                    if (htmlUrl.isEmpty()) htmlUrl = webBase + "/worick-b/Audio-Player/releases";
 
                     String cleanRemote = tag.replaceFirst("^[vV]", "").trim();
                     String cleanLocal = currentVersion.replaceFirst("^[vV]", "").trim();
