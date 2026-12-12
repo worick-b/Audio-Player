@@ -19,6 +19,7 @@ struct EngineState {
     JavaVM* jvm = nullptr;
     jobject activityObj = nullptr;
     jmethodID midRequestRender = nullptr;
+    jmethodID midIgnoreFocus = nullptr;
     jmethodID midSyncNotif = nullptr;
     jmethodID midHasPerm = nullptr;
     jmethodID midOpenPerm = nullptr;
@@ -117,6 +118,7 @@ void OpenStoragePermJNI() {
 void SavePlayerConfig() {
     if (g_eng.app.configFilePath.empty()) return;
     g_eng.ui.SetConfigStr("last_dir", g_eng.app.currentDir.string());
+    g_eng.ui.SetConfigStr("ignore_focus", g_eng.app.ignoreAudioFocus ? "1" : "0");
     std::string joinedFavs;
     for (size_t i = 0; i < g_eng.app.bookmarks.size(); ++i) {
         if (i > 0) joinedFavs.push_back('|');
@@ -129,7 +131,7 @@ void SavePlayerConfig() {
 void ReleaseNativeResources(JNIEnv* env) {
     if (g_eng.vg) { nvgDeleteGLES3(g_eng.vg); g_eng.vg = nullptr; }
     if (env && g_eng.activityObj) { env->DeleteGlobalRef(g_eng.activityObj); g_eng.activityObj = nullptr; }
-    g_eng.midRequestRender = nullptr; g_eng.midSyncNotif = nullptr; g_eng.midHasPerm = nullptr;
+    g_eng.midRequestRender = nullptr; g_eng.midIgnoreFocus = nullptr; g_eng.midSyncNotif = nullptr; g_eng.midHasPerm = nullptr;
     g_eng.midOpenPerm = nullptr; g_eng.midOpenUrl = nullptr; g_eng.midCheckUpdate = nullptr;
 }
 
@@ -154,6 +156,7 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
 
     if (jclass cls = env->GetObjectClass(thiz)) {
         g_eng.midRequestRender = env->GetMethodID(cls, "requestRenderFromNative", "()V");
+        g_eng.midIgnoreFocus   = env->GetMethodID(cls, "setIgnoreAudioFocusNative", "(Z)V");
         g_eng.midSyncNotif     = env->GetMethodID(cls, "syncMediaNotification", "(Ljava/lang/String;Ljava/lang/String;ZJJF[B)V");
         g_eng.midHasPerm       = env->GetMethodID(cls, "hasStoragePermission", "()Z");
         g_eng.midOpenPerm      = env->GetMethodID(cls, "openStoragePermission", "()V");
@@ -169,6 +172,7 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
         g_eng.ui.LoadConfig(g_eng.app.configFilePath);
         std::string savedDir = g_eng.ui.GetConfigStr("last_dir");
         if (!savedDir.empty()) g_eng.app.currentDir = savedDir;
+        g_eng.app.ignoreAudioFocus = (g_eng.ui.GetConfigStr("ignore_focus", "1") != "0");
         std::string favStr = g_eng.ui.GetConfigStr("bookmarks");
         if (!favStr.empty()) {
             g_eng.app.bookmarks.clear();
@@ -188,6 +192,14 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
     g_eng.app.onCheckUpdate = [](const std::string& v) { CallVoidStringMethodJNI(g_eng.midCheckUpdate, v); };
     g_eng.app.onSaveConfig = SavePlayerConfig;
     g_eng.app.onSyncNotification = SyncNotificationJNI;
+    g_eng.app.onIgnoreFocusChanged = [](bool ign) {
+        if (g_eng.midIgnoreFocus) {
+            WithJNIEnv([&](JNIEnv* env) {
+                env->CallVoidMethod(g_eng.activityObj, g_eng.midIgnoreFocus, static_cast<jboolean>(ign));
+            });
+        }
+    };
+    g_eng.app.onIgnoreFocusChanged(g_eng.app.ignoreAudioFocus);
     g_eng.app.engine.onMetadataChanged = SyncNotificationJNI;
     g_eng.app.RefreshDirectory();
 }
@@ -198,6 +210,7 @@ Java_com_worickb_audioplayer_PlaybackService_nativeMediaCommand(JNIEnv*, jclass,
     else if (cmd == 1) g_eng.app.PlayNext(false);
     else if (cmd == 2) g_eng.app.PlayPrevious();
     else if (cmd == 3) g_eng.app.engine.StopAndClose();
+    else if (cmd == 4) g_eng.app.engine.SetPaused(true);
     OnRequestRedrawJNI();
 }
 
