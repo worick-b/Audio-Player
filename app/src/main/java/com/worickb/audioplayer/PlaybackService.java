@@ -160,9 +160,7 @@ public class PlaybackService extends Service {
 
         String repeatLabel = (repeatMode == 0) ? "Rep: Off"
                            : (repeatMode == 1) ? "Rep: Pasta" : "Rep: 1 Faixa";
-        int repeatIcon = (repeatMode == 0) ? android.R.drawable.ic_menu_close_clear_cancel
-                       : (repeatMode == 1) ? android.R.drawable.ic_menu_rotate
-                                           : android.R.drawable.ic_popup_sync;
+        android.graphics.drawable.Icon repeatIcon = buildRepeatIcon(repeatMode);
 
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
@@ -176,7 +174,7 @@ public class PlaybackService extends Service {
                        PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
         PlaybackState pbState = new PlaybackState.Builder()
             .setActions(actions)
-            .addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_REPEAT, repeatLabel, repeatIcon).build())
+            .addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_REPEAT, repeatLabel, android.R.drawable.ic_menu_rotate).build())
             .addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_STOP, "Fechar", android.R.drawable.ic_menu_close_clear_cancel).build())
             .setState(stateCode, Math.max(0L, posMs), isPlaying ? speed : 0.0f)
             .build();
@@ -222,6 +220,37 @@ public class PlaybackService extends Service {
         Intent i = new Intent(this, PlaybackService.class);
         i.setAction(action);
         return PendingIntent.getService(this, reqCode, i, PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private android.graphics.drawable.Icon buildRepeatIcon(int mode) {
+        int s = 96;
+        android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(bmp);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFFFFFFFF);
+        p.setStyle(android.graphics.Paint.Style.STROKE);
+        p.setStrokeWidth(7.5f);
+        p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+
+        android.graphics.RectF oval = new android.graphics.RectF(18f, 20f, 78f, 76f);
+        c.drawArc(oval, 200f, 140f, false, p);
+        c.drawArc(oval, 20f, 140f, false, p);
+        c.drawLine(75f, 36f, 79f, 22f, p);
+        c.drawLine(75f, 36f, 61f, 34f, p);
+        c.drawLine(21f, 60f, 17f, 74f, p);
+        c.drawLine(21f, 60f, 35f, 62f, p);
+
+        if (mode == 0) {
+            c.drawLine(20f, 76f, 76f, 20f, p);
+        } else if (mode == 2) {
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            p.setTextAlign(android.graphics.Paint.Align.CENTER);
+            p.setTextSize(34f);
+            p.setFakeBoldText(true);
+            c.drawText("1", s * 0.5f, 60f, p);
+        }
+        return android.graphics.drawable.Icon.createWithBitmap(bmp);
     }
 
     private void createNotificationChannel() {
