@@ -30,6 +30,7 @@ public class PlaybackService extends Service {
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
     private boolean ignoreAudioFocus = true;
+    private boolean currentlyPlaying = false;
 
     public static PlaybackService getInstance() {
         return instance;
@@ -55,7 +56,6 @@ public class PlaybackService extends Service {
             @Override
             public void onSeekTo(long posMs) { nativeMediaSeek(posMs / 1000.0); }
             @Override
-            @Override
             public void onCustomAction(String action, android.os.Bundle extras) {
                 if (ACTION_REPEAT.equals(action)) nativeMediaCommand(5);
                 else if (ACTION_STOP.equals(action)) {
@@ -72,10 +72,6 @@ public class PlaybackService extends Service {
                 nativeMediaCommand(3);
                 abandonFocus();
                 stopForeground(true);
-                stopSelf();
-            }
-        });
-                nativeMediaCommand(3);
                 stopSelf();
             }
         });
@@ -115,10 +111,12 @@ public class PlaybackService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        nativeMediaCommand(3);
-        abandonFocus();
-        stopForeground(true);
-        stopSelf();
+        if (!currentlyPlaying) {
+            nativeMediaCommand(3);
+            abandonFocus();
+            stopForeground(true);
+            stopSelf();
+        }
         super.onTaskRemoved(rootIntent);
     }
 
