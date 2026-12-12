@@ -76,13 +76,14 @@ void SyncNotificationJNI() {
     jlong posMs = static_cast<jlong>(g_eng.app.engine.positionSec.load() * 1000.0);
     jlong durMs = static_cast<jlong>(g_eng.app.engine.durationSec.load() * 1000.0);
     jfloat speed = g_eng.app.engine.playbackSpeed.load();
+    jint repMode = static_cast<jint>(g_eng.app.repeatMode);
 
     WithJNIEnv([&](JNIEnv* env) {
         jstring jTitle = env->NewStringUTF(meta.title.c_str());
         jstring jArtist = env->NewStringUTF(meta.artist.c_str());
         if (jTitle && jArtist) {
             env->CallVoidMethod(g_eng.activityObj, g_eng.midSyncNotif, jTitle, jArtist,
-                                static_cast<jboolean>(playing), posMs, durMs, speed);
+                                static_cast<jboolean>(playing), posMs, durMs, speed, repMode);
         }
         if (jArtist) env->DeleteLocalRef(jArtist);
         if (jTitle) env->DeleteLocalRef(jTitle);
@@ -158,7 +159,7 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
         g_eng.midRequestRender = env->GetMethodID(cls, "requestRenderFromNative", "()V");
         g_eng.midRasterGlyph   = env->GetMethodID(cls, "renderGlyphRgbaFromNative", sigRaster.c_str());
         g_eng.midIgnoreFocus   = env->GetMethodID(cls, "setIgnoreAudioFocusNative", "(Z)V");
-        g_eng.midSyncNotif     = env->GetMethodID(cls, "syncMediaNotification", "(Ljava/lang/String;Ljava/lang/String;ZJJF)V");
+        g_eng.midSyncNotif     = env->GetMethodID(cls, "syncMediaNotification", "(Ljava/lang/String;Ljava/lang/String;ZJJFI)V");
         g_eng.midHasPerm       = env->GetMethodID(cls, "hasStoragePermission", "()Z");
         g_eng.midOpenPerm      = env->GetMethodID(cls, "openStoragePermission", "()V");
         g_eng.midOpenUrl       = env->GetMethodID(cls, "openUrl", "(Ljava/lang/String;)V");
@@ -237,6 +238,14 @@ Java_com_worickb_audioplayer_PlaybackService_nativeMediaCommand(JNIEnv*, jclass,
     else if (cmd == 2) g_eng.app.PlayPrevious();
     else if (cmd == 3) g_eng.app.engine.StopAndClose();
     else if (cmd == 4) g_eng.app.engine.SetPaused(true);
+    else if (cmd == 5) {
+        int nextMode = (static_cast<int>(g_eng.app.repeatMode) + 1) % 3;
+        g_eng.app.repeatMode = static_cast<WorickBPlayer::RepeatMode>(nextMode);
+        const char* msg = (nextMode == 0) ? "Repetir: Off"
+                        : (nextMode == 1) ? "Repetir: Pasta" : "Repetir: 1 Faixa";
+        g_eng.ui.Toast(msg, g_eng.ui.style.accent, 1500);
+        SyncNotificationJNI();
+    }
     OnRequestRedrawJNI();
 }
 
