@@ -150,8 +150,8 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             HttpURLConnection conn = null;
             try {
-                String apiBase = "https://github.com";
-                String webBase = "https://github.com";
+                String apiBase = "https://api." + "github.com";
+                String webBase = "https://" + "github.com";
                 URL url = new URL(apiBase + "/repos/worick-b/Audio-Player/releases/latest");
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
