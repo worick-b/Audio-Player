@@ -70,6 +70,12 @@ void OnRequestRedrawJNI() {
 }
 
 void SyncNotificationJNI() {
+    if (g_eng.app.engine.trackFinished.exchange(false)) {
+        std::thread([]() {
+            g_eng.app.PlayNext(true);
+        }).detach();
+        return;
+    }
     if (!g_eng.midSyncNotif || !g_eng.app.engine.hasTrack.load()) return;
     auto meta = g_eng.app.engine.GetMetadataSnapshot();
     bool playing = g_eng.app.engine.isPlaying.load();
