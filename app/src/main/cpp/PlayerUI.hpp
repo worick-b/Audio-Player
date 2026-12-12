@@ -49,7 +49,7 @@ public:
     std::string configFilePath;
     std::string appVersion = "1.0.0";
     std::string updateStatusText = "Toque para checar";
-    std::string latestReleaseUrl = std::string("https://github.com") + "/worick-b/Worick-B-Audio-Player/releases";
+    std::string latestReleaseUrl = std::string("https://github.com") + "/worick-b/Audio-Player/releases";
     bool checkingUpdate = false;
     bool updateAvailable = false;
 
@@ -421,7 +421,7 @@ public:
 
             std::string ghLbl = std::string(KTUI_Icons::ExternalLink) + " Repositório GitHub";
             if (ctx.SelectableRow(ghLbl, "worick-b", false, 38) && onOpenUrl) {
-                onOpenUrl(std::string("https://github.com") + "/worick-b/Worick-B-Audio-Player");
+                onOpenUrl(std::string("https://github.com") + "/worick-b/Audio-Player");
             }
 
             std::string licLbl = std::string(KTUI_Icons::Info) + " Licenças & Créditos FOSS";
