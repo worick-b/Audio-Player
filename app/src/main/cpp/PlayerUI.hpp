@@ -444,11 +444,14 @@ public:
 
             std::string updLbl = std::string(KTUI_Icons::RefreshCw) + (checkingUpdate ? " Verificando" : " Verificar Atualização");
             if (ctx.SelectableRow(updLbl, updateStatusText, updateAvailable, 38) && !checkingUpdate) {
-                if (updateAvailable && onOpenUrl) onOpenUrl(latestReleaseUrl);
-                else {
-                    checkingUpdate = true;
-                    updateStatusText = "Buscando";
-                    if (onCheckUpdate) onCheckUpdate(appVersion);
+                checkingUpdate = true;
+                updateStatusText = "Buscando";
+                if (onCheckUpdate) onCheckUpdate(appVersion);
+            }
+            if (updateAvailable) {
+                std::string dlLbl = std::string(KTUI_Icons::ExternalLink) + " Baixar nova versão";
+                if (ctx.SelectableRow(dlLbl, "", true, 36) && onOpenUrl) {
+                    onOpenUrl(latestReleaseUrl);
                 }
             }
 
