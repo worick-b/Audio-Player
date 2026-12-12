@@ -184,6 +184,10 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
         }
     }
     g_eng.ui.InitGLES3(g_eng.vg, density);
+    g_eng.ui.LoadIconFontFromMemory(
+        KTUI::kIconFontTTF.data(),
+        static_cast<int>(KTUI::kIconFontTTF.size())
+    );
     g_eng.ui.onRequestRedraw = OnRequestRedrawJNI;
 
     g_eng.app.needsStoragePermission = !CheckStoragePermJNI();
