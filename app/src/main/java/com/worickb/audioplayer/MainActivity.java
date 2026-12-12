@@ -5,7 +5,11 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.Paint;
 import android.net.Uri;
 import android.opengl.GLSurfaceView;
 import android.os.Build;
@@ -19,6 +23,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.ByteBuffer;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -54,7 +59,7 @@ public class MainActivity extends Activity {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+                requestPermissions(java.util.Collections.singletonList(Manifest.permission.POST_NOTIFICATIONS).toArray(new String[0]), 101);
             }
         }
 
@@ -106,6 +111,28 @@ public class MainActivity extends Activity {
         if (glView != null) glView.requestRender();
     }
 
+    public byte[] renderGlyphRgbaFromNative(int codepoint, int cellSize) {
+        if (codepoint <= 0 || cellSize <= 0) return null;
+        Bitmap bmp = Bitmap.createBitmap(cellSize, cellSize, Bitmap.Config.ARGB_8888);
+        bmp.eraseColor(Color.TRANSPARENT);
+
+        Canvas canvas = new Canvas(bmp);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        paint.setColor(Color.WHITE);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(cellSize * 0.78f);
+
+        String glyph = new String(Character.toChars(codepoint));
+        Paint.FontMetrics fm = paint.getFontMetrics();
+        float baselineY = (cellSize - (fm.ascent + fm.descent)) * 0.5f;
+        canvas.drawText(glyph, cellSize * 0.5f, baselineY, paint);
+
+        ByteBuffer buf = ByteBuffer.allocate(cellSize * cellSize * 4);
+        bmp.copyPixelsToBuffer(buf);
+        bmp.recycle();
+        return buf.array();
+    }
+
     public void setIgnoreAudioFocusNative(boolean ignore) {
         PlaybackService svc = PlaybackService.getInstance();
         if (svc != null) svc.setIgnoreAudioFocus(ignore);
@@ -135,7 +162,7 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
             }
         } else {
-            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, 100);
+            requestPermissions(java.util.Collections.singletonList(Manifest.permission.READ_EXTERNAL_STORAGE).toArray(new String[0]), 100);
         }
     }
 
