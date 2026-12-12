@@ -27,7 +27,6 @@ target_link_libraries(audio_player
     "${FF_DIR}/lib/libavfilter.so"
     "${FF_DIR}/lib/libavformat.so"
     "${FF_DIR}/lib/libavcodec.so"
-    "${FF_DIR}/lib/libswscale.so"
     "${FF_DIR}/lib/libswresample.so"
     "${FF_DIR}/lib/libavutil.so"
 )
