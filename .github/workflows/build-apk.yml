@@ -84,6 +84,7 @@ jobs:
                   <service
                       android:name=".PlaybackService"
                       android:exported="false"
+                      android:stopWithTask="false"
                       android:foregroundServiceType="mediaPlayback" />
               </application>
           </manifest>
