@@ -284,10 +284,9 @@ Java_com_worickb_audioplayer_MainActivity_nativeUpdateResult(JNIEnv* env, jobjec
 }
 
 JNIEXPORT void JNICALL
-Java_com_worickb_audioplayer_MainActivity_nativeDestroy(JNIEnv* env, jobject) {
+Java_com_worickb_audioplayer_MainActivity_nativeDestroy(JNIEnv*, jobject) {
     SavePlayerConfig();
-    bool keepAlive = g_eng.app.engine.hasTrack.load() && g_eng.app.engine.isPlaying.load();
-    if (!keepAlive) {
+    if (!g_eng.app.engine.hasTrack.load()) {
         g_eng.app.engine.StopAndClose();
     }
     if (g_eng.vg) {
