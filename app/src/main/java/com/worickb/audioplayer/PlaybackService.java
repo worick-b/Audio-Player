@@ -55,7 +55,26 @@ public class PlaybackService extends Service {
             @Override
             public void onSeekTo(long posMs) { nativeMediaSeek(posMs / 1000.0); }
             @Override
+            @Override
+            public void onCustomAction(String action, android.os.Bundle extras) {
+                if (ACTION_REPEAT.equals(action)) nativeMediaCommand(5);
+                else if (ACTION_STOP.equals(action)) {
+                    currentlyPlaying = false;
+                    nativeMediaCommand(3);
+                    abandonFocus();
+                    stopForeground(true);
+                    stopSelf();
+                }
+            }
+            @Override
             public void onStop() {
+                currentlyPlaying = false;
+                nativeMediaCommand(3);
+                abandonFocus();
+                stopForeground(true);
+                stopSelf();
+            }
+        });
                 nativeMediaCommand(3);
                 stopSelf();
             }
@@ -143,8 +162,12 @@ public class PlaybackService extends Service {
         return null;
     }
 
-    public void updateNotification(String title, String artist, boolean isPlaying, long posMs, long durMs, float speed) {
+    public void updateNotification(String title, String artist, boolean isPlaying, long posMs, long durMs, float speed, int repeatMode) {
+        this.currentlyPlaying = isPlaying;
         syncFocus(isPlaying);
+
+        String repeatLabel = (repeatMode == 0) ? "Rep: Off"
+                           : (repeatMode == 1) ? "Rep: Pasta" : "Rep: 1 Faixa";
 
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
@@ -158,6 +181,8 @@ public class PlaybackService extends Service {
                        PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
         PlaybackState pbState = new PlaybackState.Builder()
             .setActions(actions)
+            .addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_REPEAT, repeatLabel, android.R.drawable.ic_menu_rotate).build())
+            .addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_STOP, "Fechar", android.R.drawable.ic_menu_close_clear_cancel).build())
             .setState(stateCode, Math.max(0L, posMs), isPlaying ? speed : 0.0f)
             .build();
         mediaSession.setPlaybackState(pbState);
@@ -189,7 +214,7 @@ public class PlaybackService extends Service {
           .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Anterior", prevPi).build())
           .addAction(new Notification.Action.Builder(playIcon, playLabel, playPi).build())
           .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Próxima", nextPi).build())
-          .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_rotate, "Repetir", repeatPi).build())
+          .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_rotate, repeatLabel, repeatPi).build())
           .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Fechar", stopPi).build())
           .setStyle(new Notification.MediaStyle()
               .setMediaSession(mediaSession.getSessionToken())
