@@ -43,6 +43,7 @@ android {
             version gradle.ext.cmakeVer
         }
     }
+}
 
 dependencies {
 }
