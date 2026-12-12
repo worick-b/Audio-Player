@@ -19,10 +19,11 @@ public class PlaybackService extends Service {
     public static final String CHANNEL_ID = "worickb_player_channel";
     public static final int NOTIF_ID = 1001;
 
-    public static final String ACTION_PREV  = "com.worickb.audioplayer.PREV";
-    public static final String ACTION_PLAY  = "com.worickb.audioplayer.PLAY";
-    public static final String ACTION_NEXT  = "com.worickb.audioplayer.NEXT";
-    public static final String ACTION_STOP  = "com.worickb.audioplayer.STOP";
+    public static final String ACTION_PREV   = "com.worickb.audioplayer.PREV";
+    public static final String ACTION_PLAY   = "com.worickb.audioplayer.PLAY";
+    public static final String ACTION_NEXT   = "com.worickb.audioplayer.NEXT";
+    public static final String ACTION_REPEAT = "com.worickb.audioplayer.REPEAT";
+    public static final String ACTION_STOP   = "com.worickb.audioplayer.STOP";
 
     private static PlaybackService instance;
     private MediaSession mediaSession;
@@ -69,8 +70,11 @@ public class PlaybackService extends Service {
             if (ACTION_PLAY.equals(act)) nativeMediaCommand(0);
             else if (ACTION_NEXT.equals(act)) nativeMediaCommand(1);
             else if (ACTION_PREV.equals(act)) nativeMediaCommand(2);
+            else if (ACTION_REPEAT.equals(act)) nativeMediaCommand(5);
             else if (ACTION_STOP.equals(act)) {
+                currentlyPlaying = false;
                 nativeMediaCommand(3);
+                abandonFocus();
                 stopForeground(true);
                 stopSelf();
                 return START_NOT_STICKY;
@@ -164,6 +168,8 @@ public class PlaybackService extends Service {
         PendingIntent prevPi = buildActionPi(ACTION_PREV, 1);
         PendingIntent playPi = buildActionPi(ACTION_PLAY, 2);
         PendingIntent nextPi = buildActionPi(ACTION_NEXT, 3);
+        PendingIntent repeatPi = buildActionPi(ACTION_REPEAT, 4);
+        PendingIntent stopPi = buildActionPi(ACTION_STOP, 5);
 
         int playIcon = isPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play;
         String playLabel = isPlaying ? "Pausar" : "Tocar";
@@ -183,6 +189,8 @@ public class PlaybackService extends Service {
           .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Anterior", prevPi).build())
           .addAction(new Notification.Action.Builder(playIcon, playLabel, playPi).build())
           .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Próxima", nextPi).build())
+          .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_rotate, "Repetir", repeatPi).build())
+          .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Fechar", stopPi).build())
           .setStyle(new Notification.MediaStyle()
               .setMediaSession(mediaSession.getSessionToken())
               .setShowActionsInCompactView(0, 1, 2));
