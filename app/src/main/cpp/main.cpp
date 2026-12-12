@@ -19,6 +19,7 @@ struct EngineState {
     JavaVM* jvm = nullptr;
     jobject activityObj = nullptr;
     jmethodID midRequestRender = nullptr;
+    jmethodID midRasterGlyph = nullptr;
     jmethodID midIgnoreFocus = nullptr;
     jmethodID midSyncNotif = nullptr;
     jmethodID midHasPerm = nullptr;
@@ -131,8 +132,14 @@ void SavePlayerConfig() {
 void ReleaseNativeResources(JNIEnv* env) {
     if (g_eng.vg) { nvgDeleteGLES3(g_eng.vg); g_eng.vg = nullptr; }
     if (env && g_eng.activityObj) { env->DeleteGlobalRef(g_eng.activityObj); g_eng.activityObj = nullptr; }
-    g_eng.midRequestRender = nullptr; g_eng.midIgnoreFocus = nullptr; g_eng.midSyncNotif = nullptr; g_eng.midHasPerm = nullptr;
-    g_eng.midOpenPerm = nullptr; g_eng.midOpenUrl = nullptr; g_eng.midCheckUpdate = nullptr;
+    g_eng.midRequestRender = nullptr;
+    g_eng.midRasterGlyph = nullptr;
+    g_eng.midIgnoreFocus = nullptr;
+    g_eng.midSyncNotif = nullptr;
+    g_eng.midHasPerm = nullptr;
+    g_eng.midOpenPerm = nullptr;
+    g_eng.midOpenUrl = nullptr;
+    g_eng.midCheckUpdate = nullptr;
 }
 
 } // namespace
@@ -155,9 +162,16 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
     }
 
     if (jclass cls = env->GetObjectClass(thiz)) {
+        std::string sigRaster = "(II)";
+        sigRaster.push_back(static_cast<char>(91));
+        sigRaster.push_back('B');
+        std::string sigSync = "(Ljava/lang/String;Ljava/lang/String;ZJJF";
+        sigSync.push_back(static_cast<char>(91));
+        sigSync.append("B)V");
         g_eng.midRequestRender = env->GetMethodID(cls, "requestRenderFromNative", "()V");
+        g_eng.midRasterGlyph   = env->GetMethodID(cls, "renderGlyphRgbaFromNative", sigRaster.c_str());
         g_eng.midIgnoreFocus   = env->GetMethodID(cls, "setIgnoreAudioFocusNative", "(Z)V");
-        g_eng.midSyncNotif     = env->GetMethodID(cls, "syncMediaNotification", "(Ljava/lang/String;Ljava/lang/String;ZJJF[B)V");
+        g_eng.midSyncNotif     = env->GetMethodID(cls, "syncMediaNotification", sigSync.c_str());
         g_eng.midHasPerm       = env->GetMethodID(cls, "hasStoragePermission", "()Z");
         g_eng.midOpenPerm      = env->GetMethodID(cls, "openStoragePermission", "()V");
         g_eng.midOpenUrl       = env->GetMethodID(cls, "openUrl", "(Ljava/lang/String;)V");
@@ -183,12 +197,33 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
             }
         }
     }
+
     g_eng.ui.InitGLES3(g_eng.vg, density);
     g_eng.ui.LoadIconFontFromMemory(
         KTUI::kIconFontTTF.data(),
         static_cast<int>(KTUI::kIconFontTTF.size())
     );
     g_eng.ui.onRequestRedraw = OnRequestRedrawJNI;
+    g_eng.ui.onRasterizeGlyph = [](uint32_t cp, int cellSize, std::vector<uint8_t>& outRgba) -> bool {
+        if (!g_eng.midRasterGlyph) return false;
+        bool ok = false;
+        WithJNIEnv([&](JNIEnv* env) {
+            auto arr = static_cast<jbyteArray>(
+                env->CallObjectMethod(g_eng.activityObj, g_eng.midRasterGlyph,
+                                      static_cast<jint>(cp), static_cast<jint>(cellSize))
+            );
+            if (arr) {
+                jsize len = env->GetArrayLength(arr);
+                if (len > 0) {
+                    outRgba.resize(static_cast<size_t>(len));
+                    env->GetByteArrayRegion(arr, 0, len, reinterpret_cast<jbyte*>(outRgba.data()));
+                    ok = true;
+                }
+                env->DeleteLocalRef(arr);
+            }
+        });
+        return ok;
+    };
 
     g_eng.app.needsStoragePermission = !CheckStoragePermJNI();
     g_eng.app.onRequestStoragePermission = OpenStoragePermJNI;
@@ -262,12 +297,10 @@ Java_com_worickb_audioplayer_MainActivity_nativeResize(JNIEnv*, jobject, jint w,
 JNIEXPORT jint JNICALL
 Java_com_worickb_audioplayer_MainActivity_nativeRender(JNIEnv*, jobject) {
     if (g_eng.width <= 0 || g_eng.height <= 0 || !g_eng.vg) return 0;
-
     if (g_eng.app.needsStoragePermission && CheckStoragePermJNI()) {
         g_eng.app.needsStoragePermission = false;
         g_eng.app.RefreshDirectory();
     }
-
     g_eng.ui.BeginFrame(g_eng.width, g_eng.height);
     if (g_eng.ui.safeAreaTop > 0) {
         int topDp = static_cast<int>(static_cast<float>(g_eng.ui.safeAreaTop) / std::max(0.01f, g_eng.ui.dpiScale));
@@ -275,7 +308,6 @@ Java_com_worickb_audioplayer_MainActivity_nativeRender(JNIEnv*, jobject) {
     }
     g_eng.app.Render(g_eng.ui);
     g_eng.ui.EndFrame();
-
     return g_eng.app.engine.isPlaying.load() ? 100 : static_cast<jint>(g_eng.ui.GetNextFrameDelayMs());
 }
 
@@ -290,4 +322,3 @@ Java_com_worickb_audioplayer_MainActivity_nativeTouch(JNIEnv*, jobject, jint act
 }
 
 } // extern "C"
-
