@@ -6,9 +6,6 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -29,7 +26,6 @@ public class PlaybackService extends Service {
 
     private static PlaybackService instance;
     private MediaSession mediaSession;
-    private Bitmap fallbackArt;
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
     private boolean ignoreAudioFocus = true;
@@ -43,7 +39,6 @@ public class PlaybackService extends Service {
         super.onCreate();
         instance = this;
         createNotificationChannel();
-        fallbackArt = createSilverFangArt();
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
 
         mediaSession = new MediaSession(this, "WorickBAudioSession");
@@ -146,13 +141,11 @@ public class PlaybackService extends Service {
 
     public void updateNotification(String title, String artist, boolean isPlaying, long posMs, long durMs, float speed) {
         syncFocus(isPlaying);
-        Bitmap art = fallbackArt;
 
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
-            .putLong(MediaMetadata.METADATA_KEY_DURATION, Math.max(0L, durMs))
-            .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, Math.max(0L, durMs));
         mediaSession.setMetadata(meta.build());
 
         int stateCode = isPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
@@ -182,7 +175,6 @@ public class PlaybackService extends Service {
         nb.setSmallIcon(android.R.drawable.ic_media_play)
           .setContentTitle(title)
           .setContentText(artist)
-          .setLargeIcon(art)
           .setContentIntent(contentPi)
           .setColor(0xFF941226)
           .setColorized(true)
@@ -211,21 +203,6 @@ public class PlaybackService extends Service {
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
         }
-    }
-
-    private static Bitmap createSilverFangArt() {
-        int sz = 256;
-        Bitmap bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(bmp);
-        c.drawColor(0xFF0D0A0C);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFF941226);
-        c.drawCircle(sz * 0.5f, sz * 0.5f, sz * 0.32f, p);
-        p.setColor(0xFFC4C8D0);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(6f);
-        c.drawCircle(sz * 0.5f, sz * 0.5f, sz * 0.36f, p);
-        return bmp;
     }
 
     private static native void nativeMediaCommand(int cmd);
