@@ -39,10 +39,10 @@ jobs:
           FF_REL="$GH/worick-b/FFmpeg-Android-FOSS/releases/latest/download"
           for ABI in arm64-v8a armeabi-v7a; do
             mkdir -p "third_party/ffmpeg_sdk/$ABI" "app/src/main/jniLibs/$ABI"
-            curl -fL "$FF_REL/FFmpeg-8.1-FOSS-SDK-$ABI.zip" -o "ff_sdk_$ABI.zip"
+            curl -fL "$FF_REL/FFmpeg-8.1-FOSS-AudioOnly-$ABI.zip" -o "ff_sdk_$ABI.zip"
             unzip -q "ff_sdk_$ABI.zip" -d "third_party/ffmpeg_sdk/$ABI/"
             cp "third_party/ffmpeg_sdk/$ABI/lib/"*.so "app/src/main/jniLibs/$ABI/"
-            rm -f "app/src/main/jniLibs/$ABI/libswscale.so" "ff_sdk_$ABI.zip"
+            rm -f "ff_sdk_$ABI.zip"
           done
 
       - name: Garantir AndroidManifest.xml válido
