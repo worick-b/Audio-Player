@@ -2,8 +2,6 @@ name: Build Worick B. Audio Player APK
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
 
 jobs:
   build:
