@@ -42,7 +42,7 @@ jobs:
             curl -fL "$FF_REL/FFmpeg-8.1-FOSS-SDK-$ABI.zip" -o "ff_sdk_$ABI.zip"
             unzip -q "ff_sdk_$ABI.zip" -d "third_party/ffmpeg_sdk/$ABI/"
             cp "third_party/ffmpeg_sdk/$ABI/lib/"*.so "app/src/main/jniLibs/$ABI/"
-            rm -f "ff_sdk_$ABI.zip"
+            rm -f "app/src/main/jniLibs/$ABI/libswscale.so" "ff_sdk_$ABI.zip"
           done
 
       - name: Garantir AndroidManifest.xml válido
