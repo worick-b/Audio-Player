@@ -1,7 +1,6 @@
 #include <jni.h>
 #include <GLES3/gl3.h>
 #include "nanovg.h"
-#include "nanovg_gl.h"
 #include "PlayerUI.hpp"
 
 namespace {
