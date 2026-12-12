@@ -200,8 +200,13 @@ public class MainActivity extends Activity {
                     String htmlUrl = extractJsonField(json, "html_url");
                     if (htmlUrl.isEmpty()) htmlUrl = webBase + "/worick-b/Audio-Player/releases";
 
+                    String installedVer = currentVersion;
+                    try {
+                        String pkgVer = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                        if (pkgVer != null && !pkgVer.isEmpty()) installedVer = pkgVer;
+                    } catch (Exception ignored) {}
                     String cleanRemote = tag.replaceFirst("^[vV]", "").trim();
-                    String cleanLocal = currentVersion.replaceFirst("^[vV]", "").trim();
+                    String cleanLocal = installedVer.replaceFirst("^[vV]", "").trim();
                     boolean isNewer = !cleanRemote.isEmpty() && !cleanRemote.equals(cleanLocal);
 
                     final String fTag = tag;
