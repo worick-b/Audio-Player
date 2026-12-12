@@ -5,6 +5,7 @@
 #include "KiraThorneUI_Icons.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdio>
 #include <random>
@@ -44,8 +45,8 @@ public:
     float pendingSeekSec = 0.0f;
     std::function<void(bool)> onIgnoreFocusChanged;
     RepeatMode repeatMode = RepeatMode::Folder;
-    int speedIdx = 1; // 0.75, 1.0, 1.25, 1.5, 2.0
-    int sleepMinutesIdx = 0; // 0, 15, 30, 60
+    int speedIdx = 1;
+    int sleepMinutesIdx = 0;
     uint64_t sleepDeadlineMs = 0;
 
     bool sideMenuOpen = false;
@@ -74,10 +75,10 @@ public:
         int h = total / 3600;
         int m = (total % 3600) / 60;
         int s = total % 60;
-        char buf[32] = {0};
-        if (h > 0) std::snprintf(buf, sizeof(buf), "%d:%02d:%02d", h, m, s);
-        else std::snprintf(buf, sizeof(buf), "%02d:%02d", m, s);
-        return std::string(buf);
+        std::array<char, 32> buf{};
+        if (h > 0) std::snprintf(buf.data(), buf.size(), "%d:%02d:%02d", h, m, s);
+        else std::snprintf(buf.data(), buf.size(), "%02d:%02d", m, s);
+        return std::string(buf.data());
     }
 
     static bool IsSupportedMedia(const fs::path& p, bool& outIsVideo) {
@@ -228,7 +229,21 @@ public:
                 ctx.TextColored(ctx.style.textDim, "Nenhuma pasta ou mídia suportada aqui.");
                 return;
             }
-            for (size_t i = 0; i < subDirs.size(); ++i) {
+            int rowStepDp = 42 + ctx.style.itemSpacingY;
+            int viewTopPx = ctx.GetCursorY();
+            int viewBotPx = ctx.GetClientHeight();
+            auto isRowVisible = [&](int rowIndex) -> bool {
+                int yPx = viewTopPx + static_cast<int>(std::round(rowIndex * rowStepDp * ctx.dpiScale));
+                int hPx = static_cast<int>(std::round(42 * ctx.dpiScale));
+                return (yPx + hPx >= -hPx) && (yPx <= viewBotPx + hPx);
+            };
+
+            int rowIdx = 0;
+            for (size_t i = 0; i < subDirs.size(); ++i, ++rowIdx) {
+                if (!isRowVisible(rowIdx)) {
+                    ctx.Spacing(rowStepDp);
+                    continue;
+                }
                 auto idScope = ctx.ID(static_cast<int>(i));
                 std::string lbl = std::string(KTUI_Icons::Folder) + "  " + subDirs.at(i).filename().string();
                 if (ctx.SelectableRow(lbl, "Pasta", false, 42)) {
@@ -237,7 +252,11 @@ public:
                     if (onSaveConfig) onSaveConfig();
                 }
             }
-            for (size_t i = 0; i < mediaFiles.size(); ++i) {
+            for (size_t i = 0; i < mediaFiles.size(); ++i, ++rowIdx) {
+                if (!isRowVisible(rowIdx)) {
+                    ctx.Spacing(rowStepDp);
+                    continue;
+                }
                 auto idScope = ctx.ID(static_cast<int>(10000 + i));
                 const auto& item = mediaFiles.at(i);
                 bool isCurrent = engine.hasTrack.load() && (playingDir == currentDir) && (currentQueueIdx == static_cast<int>(i));
@@ -447,9 +466,7 @@ public:
     }
 
     void Render(KTUI::Context& ctx) {
-        if (engine.trackFinished.exchange(false)) {
-            PlayNext(true);
-        }
+        if (engine.trackFinished.exchange(false)) PlayNext(true);
         if (sleepDeadlineMs > 0) {
             using namespace std::chrono;
             uint64_t now = static_cast<uint64_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
@@ -459,7 +476,6 @@ public:
                 engine.SetPaused(true);
             }
         }
-
         RenderHeader(ctx);
         RenderFolderList(ctx);
         RenderNowPlayingBar(ctx);
@@ -471,4 +487,3 @@ public:
 };
 
 } // namespace WorickBPlayer
-
