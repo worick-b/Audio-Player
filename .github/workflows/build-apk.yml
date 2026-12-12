@@ -1,39 +1,48 @@
-name: Build Worick B. Audio Player APK
+name: Build
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  build-and-release:
+    runs-on: ubuntu-24.04
+
     steps:
-      - name: Checkout repositório
-        uses: actions/checkout@v4
+      - name: Checkout Audio-Player
+        uses: actions/checkout@v6
 
-      - name: Configurar Java 17
-        uses: actions/setup-java@v4
+      - name: Configurar JDK 17 e ferramentas nativas
+        uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
           java-version: '17'
+          distribution: 'temurin'
 
-      - name: Configurar Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Baixar KiraThorneUI, NanoVG e FFmpeg-Android-FOSS SDK
+      - name: Puxar KiraThorneUI e FFmpeg FOSS SDK
         run: |
-          mkdir -p include third_party/nanovg third_party/ffmpeg_sdk app/src/main/jniLibs/arm64-v8a app/src/main/jniLibs/armeabi-v7a
-          RAW="https://githubusercontent.com"
-          API="https://github.com"
-          curl -fsSL "$RAW/worick-b/KiraThorneUI/main/include/KiraThorneUI_Android.h" -o include/KiraThorneUI_Android.h
-          curl -fsSL "$RAW/worick-b/KiraThorneUI/main/include/KiraThorneUI_Icons.h" -o include/KiraThorneUI_Icons.h
-          for f in nanovg.h nanovg.c nanovg_gl.h nanovg_gl_utils.h fontstash.h stb_truetype.h stb_image.h; do
-            curl -fsSL "$RAW/memononen/nanovg/master/src/$f" -o "third_party/nanovg/$f"
+          sudo apt-get update && sudo apt-get install -y unzip curl
+          GH="https://github.com"
+          git clone --depth 1 "$GH/worick-b/KiraThorneUI" kirathorne_ui_src
+          mkdir -p include third_party
+          find kirathorne_ui_src/include -type f -iname "kirathorneui*.h" -exec cp {} include/ \;
+          cp -r kirathorne_ui_src/third_party/nanovg third_party/
+          rm -rf kirathorne_ui_src
+
+          FF_REL="$GH/worick-b/FFmpeg-Android-FOSS/releases/latest/download"
+          for ABI in arm64-v8a armeabi-v7a; do
+            mkdir -p "third_party/ffmpeg_sdk/$ABI" "app/src/main/jniLibs/$ABI"
+            curl -fL "$FF_REL/FFmpeg-8.1-FOSS-SDK-$ABI.zip" -o "ff_sdk_$ABI.zip"
+            unzip -q "ff_sdk_$ABI.zip" -d "third_party/ffmpeg_sdk/$ABI/"
+            cp "third_party/ffmpeg_sdk/$ABI/lib/"*.so "app/src/main/jniLibs/$ABI/"
+            rm -f "ff_sdk_$ABI.zip"
           done
-          SDK_URL=$(curl -fsSL "$API/worick-b/FFmpeg-Android-FOSS/releases/latest" | python3 -c "import sys,json; assets=json.load(sys.stdin).get('assets',[]); print(next((a['browser_download_url'] for a in assets if a['name'].endswith('.tar.xz') or a['name'].endswith('.tar.gz')), ''))")
-          curl -fsSL "$SDK_URL" -o ffmpeg_sdk.tar.xz
-          tar -xf ffmpeg_sdk.tar.xz -C third_party/ffmpeg_sdk --strip-components=1
-          cp -f third_party/ffmpeg_sdk/arm64-v8a/lib/*.so app/src/main/jniLibs/arm64-v8a/
-          cp -f third_party/ffmpeg_sdk/armeabi-v7a/lib/*.so app/src/main/jniLibs/armeabi-v7a/
 
       - name: Garantir AndroidManifest.xml válido
         run: |
@@ -81,17 +90,26 @@ jobs:
           open("app/src/main/AndroidManifest.xml", "w").write(xml)
           '
 
-      - name: Compilar e Assinar APK Release
+      - name: Setup Gradle com Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compilar, Assinar APK e Gerar SHA-256
         run: |
           cat << 'EOF' > gradle.properties
           android.useAndroidX=false
           android.enableJetifier=false
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          org.gradle.parallel=false
+          org.gradle.caching=true
           EOF
+
           gradle wrapper --gradle-version 8.5 --no-daemon
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
-          
+          ./gradlew assembleRelease \
+            -PversionCode=${{ github.run_number }} \
+            -PversionName="1.0.${{ github.run_number }}" \
+            --no-daemon
+
           rm -f release.keystore aligned.apk
           keytool -genkeypair -v -keystore release.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
