@@ -275,8 +275,13 @@ private:
             if (seekRequested.exchange(false)) {
                 double target = seekTargetSec.load();
                 int64_t ts = static_cast<int64_t>(target / av_q2d(st->time_base));
-                av_seek_frame(fmt, audioIdx, ts, AVSEEK_FLAG_BACKWARD);
+                if (av_seek_frame(fmt, audioIdx, ts, AVSEEK_FLAG_BACKWARD) < 0) {
+                    avformat_seek_file(fmt, audioIdx, INT64_MIN, ts, INT64_MAX, 0);
+                }
                 avcodec_flush_buffers(decCtx);
+                swr_init(swr);
+                AAudioStream_requestFlush(stream);
+                AAudioStream_requestStart(stream);
                 if (useTempo) tempo.Init(decCtx->sample_rate, decCtx->sample_fmt, decCtx->ch_layout, playbackSpeed.load());
             }
             if (speedDirty.exchange(false)) {
