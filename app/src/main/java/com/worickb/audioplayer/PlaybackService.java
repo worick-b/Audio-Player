@@ -10,6 +10,9 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -28,6 +31,9 @@ public class PlaybackService extends Service {
     private static PlaybackService instance;
     private MediaSession mediaSession;
     private Bitmap fallbackArt;
+    private AudioManager audioManager;
+    private AudioFocusRequest focusRequest;
+    private boolean ignoreAudioFocus = true;
 
     public static PlaybackService getInstance() {
         return instance;
@@ -39,6 +45,7 @@ public class PlaybackService extends Service {
         instance = this;
         createNotificationChannel();
         fallbackArt = createSilverFangArt();
+        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
 
         mediaSession = new MediaSession(this, "WorickBAudioSession");
         mediaSession.setCallback(new MediaSession.Callback() {
@@ -85,7 +92,52 @@ public class PlaybackService extends Service {
             mediaSession.setActive(false);
             mediaSession.release();
         }
+        abandonFocus();
         super.onDestroy();
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        nativeMediaCommand(3);
+        abandonFocus();
+        stopForeground(true);
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
+    }
+
+    public void setIgnoreAudioFocus(boolean ignore) {
+        this.ignoreAudioFocus = ignore;
+        if (ignore) abandonFocus();
+    }
+
+    private void syncFocus(boolean isPlaying) {
+        if (audioManager == null) return;
+        if (ignoreAudioFocus || !isPlaying) {
+            abandonFocus();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (focusRequest == null) {
+                focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build())
+                    .setOnAudioFocusChangeListener(change -> {
+                        if (!ignoreAudioFocus && (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)) {
+                            nativeMediaCommand(4);
+                        }
+                    })
+                    .build();
+            }
+            audioManager.requestAudioFocus(focusRequest);
+        }
+    }
+
+    private void abandonFocus() {
+        if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
+            audioManager.abandonAudioFocusRequest(focusRequest);
+        }
     }
 
     @Override
@@ -94,9 +146,19 @@ public class PlaybackService extends Service {
     }
 
     public void updateNotification(String title, String artist, boolean isPlaying, long posMs, long durMs, float speed, byte[] coverBytes) {
+        syncFocus(isPlaying);
         Bitmap art = fallbackArt;
         if (coverBytes != null && coverBytes.length > 0) {
-            Bitmap decoded = BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.length);
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.length, bounds);
+            int sample = 1;
+            while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) {
+                sample *= 2;
+            }
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            Bitmap decoded = BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.length, opts);
             if (decoded != null) art = decoded;
         }
 
