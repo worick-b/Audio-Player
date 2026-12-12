@@ -239,12 +239,11 @@ public:
                 return;
             }
             int rowStepDp = 42 + ctx.style.itemSpacingY;
-            int viewTopPx = ctx.GetCursorY();
-            int viewBotPx = ctx.GetClientHeight();
-            auto isRowVisible = [&](int rowIndex) -> bool {
-                int yPx = viewTopPx + static_cast<int>(std::round(rowIndex * rowStepDp * ctx.dpiScale));
+            auto isRowVisible = [&](int) -> bool {
+                int yPx = ctx.GetCursorY();
                 int hPx = static_cast<int>(std::round(42 * ctx.dpiScale));
-                return (yPx + hPx >= -hPx) && (yPx <= viewBotPx + hPx);
+                int maxPx = static_cast<int>(std::round((listH + 180) * ctx.dpiScale));
+                return (yPx + hPx >= -hPx) && (yPx <= maxPx);
             };
 
             int rowIdx = 0;
