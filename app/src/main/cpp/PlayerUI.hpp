@@ -39,6 +39,10 @@ public:
 
     std::vector<std::string> bookmarks;
     bool shuffleEnabled = false;
+    bool ignoreAudioFocus = true;
+    bool wasDraggingSeek = false;
+    float pendingSeekSec = 0.0f;
+    std::function<void(bool)> onIgnoreFocusChanged;
     RepeatMode repeatMode = RepeatMode::Folder;
     int speedIdx = 1; // 0.75, 1.0, 1.25, 1.5, 2.0
     int sleepMinutesIdx = 0; // 0, 15, 30, 60
@@ -261,14 +265,18 @@ public:
             ctx.SameLineRight(115);
             ctx.TextSmall(timeStr, ctx.style.text, true);
 
-            float seekPos = static_cast<float>(pos);
+            float seekPos = wasDraggingSeek ? pendingSeekSec : static_cast<float>(pos);
             float maxDur = std::max(1.0f, static_cast<float>(dur));
             bool dragging = false;
-            if (ctx.SliderFloat(seekPos, 0.0f, maxDur, -1, 22, "", &dragging)) {
-                if (!dragging) {
-                    engine.SeekTo(static_cast<double>(seekPos));
-                    if (onSyncNotification) onSyncNotification();
-                }
+            bool changed = ctx.SliderFloat(seekPos, 0.0f, maxDur, -1, 22, "", &dragging);
+            if (dragging) {
+                wasDraggingSeek = true;
+                pendingSeekSec = seekPos;
+            } else if (wasDraggingSeek || changed) {
+                float target = wasDraggingSeek ? pendingSeekSec : seekPos;
+                wasDraggingSeek = false;
+                engine.SeekTo(static_cast<double>(target));
+                if (onSyncNotification) onSyncNotification();
             }
 
             std::string shufLbl = std::string(KTUI_Icons::Shuffle);
@@ -383,6 +391,11 @@ public:
                     sleepDeadlineMs = 0;
                     ctx.Toast("Sleep Timer desativado", ctx.style.textDim, 1500);
                 }
+            }
+
+            if (ctx.ToggleSwitch("Ignorar Foco de Áudio", ignoreAudioFocus)) {
+                if (onIgnoreFocusChanged) onIgnoreFocusChanged(ignoreAudioFocus);
+                if (onSaveConfig) onSaveConfig();
             }
 
             if (!bookmarks.empty()) {
