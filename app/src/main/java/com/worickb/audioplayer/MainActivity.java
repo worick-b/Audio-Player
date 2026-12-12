@@ -106,6 +106,11 @@ public class MainActivity extends Activity {
         if (glView != null) glView.requestRender();
     }
 
+    public void setIgnoreAudioFocusNative(boolean ignore) {
+        PlaybackService svc = PlaybackService.getInstance();
+        if (svc != null) svc.setIgnoreAudioFocus(ignore);
+    }
+
     public void syncMediaNotification(String title, String artist, boolean playing, long posMs, long durMs, float speed, byte[] cover) {
         PlaybackService svc = PlaybackService.getInstance();
         if (svc != null) {
