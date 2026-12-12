@@ -51,6 +51,17 @@ public:
 
     bool sideMenuOpen = false;
     bool menuOpenedThisFrame = false;
+    uint64_t lastMenuToggleMs = 0;
+
+    bool CanToggleSideMenu() noexcept {
+        using namespace std::chrono;
+        uint64_t now = static_cast<uint64_t>(
+            duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count()
+        );
+        if (now - lastMenuToggleMs < 220ULL) return false;
+        lastMenuToggleMs = now;
+        return true;
+    }
     bool dirChangedThisFrame = false;
     bool needsStoragePermission = false;
     std::string configFilePath;
@@ -198,8 +209,10 @@ public:
             }
             ctx.SameLineRight(46);
             if (ctx.Button(std::string(KTUI_Icons::Menu), 46, 34, ctx.style.secondaryBtn, ctx.style.secondaryBtnHover)) {
-                sideMenuOpen = !sideMenuOpen;
-                menuOpenedThisFrame = sideMenuOpen;
+                if (CanToggleSideMenu()) {
+                    sideMenuOpen = !sideMenuOpen;
+                    menuOpenedThisFrame = sideMenuOpen;
+                }
             }
 
             fs::path lim = rootLimit.lexically_normal();
@@ -381,19 +394,14 @@ public:
     }
 
     void RenderSideMenu(KTUI::Context& ctx) {
-        if (!sideMenuOpen && !menuOpenedThisFrame) {
-            if (auto closed = ctx.SideMenu("player_drawer", sideMenuOpen, 290)) {}
-            return;
-        }
-        bool drawerState = true;
-        if (auto drawer = ctx.SideMenu("player_drawer", drawerState, 290)) {
-            if (!menuOpenedThisFrame && !drawerState) { sideMenuOpen = false; return; }
-
+        if (auto drawer = ctx.SideMenu("player_drawer", sideMenuOpen, 290)) {
             std::string hdr = std::string(KTUI_Icons::Settings) + "  Menu & Ajustes";
             ctx.TextTitle(hdr, ctx.style.accent);
             ctx.SameLineRight(36);
             if (ctx.Button(std::string(KTUI_Icons::SquareX), 36, 30, ctx.style.secondaryBtn, ctx.style.secondaryBtnHover)) {
-                sideMenuOpen = false;
+                if (CanToggleSideMenu()) {
+                    sideMenuOpen = false;
+                }
             }
             ctx.Separator();
 
