@@ -22,12 +22,14 @@ jobs:
       - name: Baixar KiraThorneUI, NanoVG e FFmpeg-Android-FOSS SDK
         run: |
           mkdir -p include third_party/nanovg third_party/ffmpeg_sdk app/src/main/jniLibs/arm64-v8a app/src/main/jniLibs/armeabi-v7a
-          curl -fsSL "https://github.com/worick-b/KiraThorneUI" -o include/KiraThorneUI_Android.h
-          curl -fsSL "https://github.com/worick-b/KiraThorneUI" -o include/KiraThorneUI_Icons.h
+          RAW="https://githubusercontent.com"
+          API="https://github.com"
+          curl -fsSL "$RAW/worick-b/KiraThorneUI/main/include/KiraThorneUI_Android.h" -o include/KiraThorneUI_Android.h
+          curl -fsSL "$RAW/worick-b/KiraThorneUI/main/include/KiraThorneUI_Icons.h" -o include/KiraThorneUI_Icons.h
           for f in nanovg.h nanovg.c nanovg_gl.h nanovg_gl_utils.h fontstash.h stb_truetype.h stb_image.h; do
-            curl -fsSL "https://github.com/worick-b/KiraThorneUI" -o "third_party/nanovg/$f"
+            curl -fsSL "$RAW/memononen/nanovg/master/src/$f" -o "third_party/nanovg/$f"
           done
-          SDK_URL=$(curl -fsSL "https://github.com/worick-b/FFmpeg-Android-FOSS" | python3 -c "import sys,json; assets=json.load(sys.stdin).get('assets',[]); print(next((a['browser_download_url'] for a in assets if a['name'].endswith('.tar.xz') or a['name'].endswith('.tar.gz')), ''))")
+          SDK_URL=$(curl -fsSL "$API/worick-b/FFmpeg-Android-FOSS/releases/latest" | python3 -c "import sys,json; assets=json.load(sys.stdin).get('assets',[]); print(next((a['browser_download_url'] for a in assets if a['name'].endswith('.tar.xz') or a['name'].endswith('.tar.gz')), ''))")
           curl -fsSL "$SDK_URL" -o ffmpeg_sdk.tar.xz
           tar -xf ffmpeg_sdk.tar.xz -C third_party/ffmpeg_sdk --strip-components=1
           cp -f third_party/ffmpeg_sdk/arm64-v8a/lib/*.so app/src/main/jniLibs/arm64-v8a/
