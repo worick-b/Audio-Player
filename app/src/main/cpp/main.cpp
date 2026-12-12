@@ -286,8 +286,14 @@ Java_com_worickb_audioplayer_MainActivity_nativeUpdateResult(JNIEnv* env, jobjec
 JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_MainActivity_nativeDestroy(JNIEnv* env, jobject) {
     SavePlayerConfig();
-    g_eng.app.engine.StopAndClose();
-    ReleaseNativeResources(env);
+    bool keepAlive = g_eng.app.engine.hasTrack.load() && g_eng.app.engine.isPlaying.load();
+    if (!keepAlive) {
+        g_eng.app.engine.StopAndClose();
+    }
+    if (g_eng.vg) {
+        nvgDeleteGLES3(g_eng.vg);
+        g_eng.vg = nullptr;
+    }
 }
 
 JNIEXPORT void JNICALL
