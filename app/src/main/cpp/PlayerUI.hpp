@@ -12,6 +12,7 @@
 #include <unordered_set>
 
 namespace WorickBPlayer {
+using Color = KTUI::Color;
 
 enum class RepeatMode : int {
     Off = 0,
@@ -236,7 +237,7 @@ public:
                 auto idScope = ctx.ID(static_cast<int>(10000 + i));
                 const auto& item = mediaFiles.at(i);
                 bool isCurrent = engine.hasTrack.load() && (playingDir == currentDir) && (currentQueueIdx == static_cast<int>(i));
-                std::string icon = item.isVideo ? std::string(KTUI_Icons::Film) : std::string(KTUI_Icons::Music);
+                std::string icon = item.isVideo ? std::string(KTUI_Icons::Film) : std::string(KTUI_Icons::Music4);
                 std::string lbl = icon + "  " + item.name;
                 std::string hint = isCurrent ? (engine.isPlaying.load() ? "Tocando" : "Pausado") : (item.isVideo ? "Áudio Vídeo" : "");
                 if (ctx.SelectableRow(lbl, hint, isCurrent, 42)) {
@@ -346,7 +347,7 @@ public:
 
     void RenderSideMenu(KTUI::Context& ctx) {
         if (!sideMenuOpen && !menuOpenedThisFrame) {
-            ctx.SideMenu("player_drawer", sideMenuOpen, 290);
+            if (auto closed = ctx.SideMenu("player_drawer", sideMenuOpen, 290)) {}
             return;
         }
         bool drawerState = true;
