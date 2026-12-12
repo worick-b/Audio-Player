@@ -80,19 +80,10 @@ void SyncNotificationJNI() {
     WithJNIEnv([&](JNIEnv* env) {
         jstring jTitle = env->NewStringUTF(meta.title.c_str());
         jstring jArtist = env->NewStringUTF(meta.artist.c_str());
-        jbyteArray jCover = nullptr;
-        if (!meta.coverArtBytes.empty()) {
-            jCover = env->NewByteArray(static_cast<jsize>(meta.coverArtBytes.size()));
-            if (jCover) {
-                env->SetByteArrayRegion(jCover, 0, static_cast<jsize>(meta.coverArtBytes.size()),
-                                        reinterpret_cast<const jbyte*>(meta.coverArtBytes.data()));
-            }
-        }
         if (jTitle && jArtist) {
             env->CallVoidMethod(g_eng.activityObj, g_eng.midSyncNotif, jTitle, jArtist,
-                                static_cast<jboolean>(playing), posMs, durMs, speed, jCover);
+                                static_cast<jboolean>(playing), posMs, durMs, speed);
         }
-        if (jCover) env->DeleteLocalRef(jCover);
         if (jArtist) env->DeleteLocalRef(jArtist);
         if (jTitle) env->DeleteLocalRef(jTitle);
     });
@@ -164,13 +155,10 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
         std::string sigRaster = "(II)";
         sigRaster.push_back(static_cast<char>(91));
         sigRaster.push_back('B');
-        std::string sigSync = "(Ljava/lang/String;Ljava/lang/String;ZJJF";
-        sigSync.push_back(static_cast<char>(91));
-        sigSync.append("B)V");
         g_eng.midRequestRender = env->GetMethodID(cls, "requestRenderFromNative", "()V");
         g_eng.midRasterGlyph   = env->GetMethodID(cls, "renderGlyphRgbaFromNative", sigRaster.c_str());
         g_eng.midIgnoreFocus   = env->GetMethodID(cls, "setIgnoreAudioFocusNative", "(Z)V");
-        g_eng.midSyncNotif     = env->GetMethodID(cls, "syncMediaNotification", sigSync.c_str());
+        g_eng.midSyncNotif     = env->GetMethodID(cls, "syncMediaNotification", "(Ljava/lang/String;Ljava/lang/String;ZJJF)V");
         g_eng.midHasPerm       = env->GetMethodID(cls, "hasStoragePermission", "()Z");
         g_eng.midOpenPerm      = env->GetMethodID(cls, "openStoragePermission", "()V");
         g_eng.midOpenUrl       = env->GetMethodID(cls, "openUrl", "(Ljava/lang/String;)V");
