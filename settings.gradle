@@ -5,6 +5,11 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+
+plugins {
+    id 'com.android.application' version '8.2.2' apply false
+}
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
@@ -12,5 +17,18 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
+
+gradle.ext {
+    appNamespace = 'com.worickb.audioplayer'
+    appId = 'com.worickb.audioplayer'
+    appCompileSdk = 34
+    appMinSdk = 28
+    appTargetSdk = 34
+    cmakeVer = '3.22.1'
+    abiList = ['arm64-v8a', 'armeabi-v7a']
+    appVersionCode = providers.gradleProperty('versionCode').map { it.toInteger() }.getOrElse(1)
+    appVersionName = providers.gradleProperty('versionName').getOrElse('1.0.0')
+}
+
 rootProject.name = "WorickBAudioPlayer"
 include ':app'
