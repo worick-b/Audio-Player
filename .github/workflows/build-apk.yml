@@ -33,6 +33,7 @@ jobs:
           mkdir -p include third_party
           find kirathorne_ui_src/include -type f -iname "kirathorneui*.h" -exec cp {} include/ \;
           cp -r kirathorne_ui_src/third_party/nanovg third_party/
+          cp kirathorne_ui_src/android/proguard-rules.pro app/proguard-rules.pro
           rm -rf kirathorne_ui_src
 
           FF_REL="$GH/worick-b/FFmpeg-Android-FOSS/releases/latest/download"
