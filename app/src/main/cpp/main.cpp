@@ -16,7 +16,7 @@ struct EngineState {
     NVGcontext* vg = nullptr;
     KTUI::Context ui{};
     WorickBPlayer::PlayerApp app{};
-    std::mutex appMutex{};
+    std::recursive_mutex appMutex{};
     JavaVM* jvm = nullptr;
     jobject activityObj = nullptr;
     jmethodID midRequestRender = nullptr;
@@ -82,7 +82,7 @@ void SyncNotificationJNI() {
     jfloat speed = g_eng.app.engine.playbackSpeed.load();
     jint repMode = 0;
     {
-        std::lock_guard<std::mutex> lock(g_eng.appMutex);
+        std::lock_guard<std::recursive_mutex> lock(g_eng.appMutex);
         repMode = static_cast<jint>(g_eng.app.repeatMode);
     }
 
@@ -248,7 +248,7 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
 JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_PlaybackService_nativeMediaCommand(JNIEnv*, jclass, jint cmd) {
     {
-        std::lock_guard<std::mutex> lock(g_eng.appMutex);
+        std::lock_guard<std::recursive_mutex> lock(g_eng.appMutex);
         if (cmd == 0) g_eng.app.engine.TogglePlayPause();
         else if (cmd == 1) g_eng.app.PlayNext(false);
         else if (cmd == 2) g_eng.app.PlayPrevious();
@@ -320,7 +320,7 @@ Java_com_worickb_audioplayer_MainActivity_nativeRender(JNIEnv*, jobject) {
         if (topDp > 0) g_eng.ui.Spacing(topDp);
     }
     {
-        std::lock_guard<std::mutex> lock(g_eng.appMutex);
+        std::lock_guard<std::recursive_mutex> lock(g_eng.appMutex);
         g_eng.app.Render(g_eng.ui);
     }
     g_eng.ui.EndFrame();
