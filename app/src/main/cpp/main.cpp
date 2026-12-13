@@ -329,10 +329,11 @@ Java_com_worickb_audioplayer_MainActivity_nativeRender(JNIEnv*, jobject) {
         g_eng.app.Render(g_eng.ui);
     }
     g_eng.ui.EndFrame();
-    jint uiDelay = static_cast<jint>(g_eng.ui.GetNextFrameDelayMs());
-    if (!g_eng.app.engine.isPlaying.load()) return uiDelay;
-    if (uiDelay > 0 && uiDelay < 100) return uiDelay;
-    return 100;
+    if (g_eng.ui.WantsVsync()) return -1;
+    if (g_eng.ui.HasActiveAnimations() || g_eng.app.engine.isPlaying.load()) {
+        return 66;
+    }
+    return 0;
 }
 
 JNIEXPORT void JNICALL
