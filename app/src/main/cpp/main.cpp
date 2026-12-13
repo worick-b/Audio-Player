@@ -261,6 +261,25 @@ Java_com_worickb_audioplayer_PlaybackService_nativeMediaSeek(JNIEnv*, jclass, jd
     SyncNotificationJNI();
 }
 
+JNIEXPORT jbyteArray JNICALL
+Java_com_worickb_audioplayer_PlaybackService_nativeGetIconFontBytes(JNIEnv* env, jclass) {
+    jsize sz = static_cast<jsize>(KTUI::kIconFontTTF.size());
+    jbyteArray arr = env->NewByteArray(sz);
+    if (arr && sz > 0) {
+        env->SetByteArrayRegion(arr, 0, sz, reinterpret_cast<const jbyte*>(KTUI::kIconFontTTF.data()));
+    }
+    return arr;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_worickb_audioplayer_PlaybackService_nativeGetIconGlyph(JNIEnv* env, jclass, jint kind) {
+    const char* glyph = KTUI_Icons::RepeatOff;
+    if (kind == 1) glyph = KTUI_Icons::Repeat;
+    else if (kind == 2) glyph = KTUI_Icons::Repeat1;
+    else if (kind == 3) glyph = KTUI_Icons::X;
+    return env->NewStringUTF(glyph);
+}
+
 JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_MainActivity_nativeUpdateResult(JNIEnv* env, jobject, jstring jTag, jstring jUrl, jboolean jNewer, jboolean jErr) {
     g_eng.app.checkingUpdate = false;
@@ -286,13 +305,8 @@ Java_com_worickb_audioplayer_MainActivity_nativeUpdateResult(JNIEnv* env, jobjec
 JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_MainActivity_nativeDestroy(JNIEnv*, jobject) {
     SavePlayerConfig();
-    if (!g_eng.app.engine.hasTrack.load()) {
-        g_eng.app.engine.StopAndClose();
-    }
-    if (g_eng.vg) {
-        nvgDeleteGLES3(g_eng.vg);
-        g_eng.vg = nullptr;
-    }
+    if (!g_eng.app.engine.hasTrack.load()) g_eng.app.engine.StopAndClose();
+    if (g_eng.vg) { nvgDeleteGLES3(g_eng.vg); g_eng.vg = nullptr; }
 }
 
 JNIEXPORT void JNICALL
