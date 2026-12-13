@@ -13,6 +13,7 @@ extern "C" {
 
 #include <aaudio/AAudio.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -107,6 +108,10 @@ public:
         }
 
         AVCodecContext* decCtx = avcodec_alloc_context3(dec);
+        if (!decCtx) {
+            avformat_close_input(&fmt);
+            return false;
+        }
         AVStream* st = *(fmt->streams + audioIdx);
         avcodec_parameters_to_context(decCtx, st->codecpar);
         decCtx->thread_count = 2;
@@ -119,8 +124,12 @@ public:
         TrackMetadata meta{};
         meta.title = filePath.stem().string();
         meta.artist = "Worick B. Audio Player";
-        if (AVDictionaryEntry* t = av_dict_get(fmt->metadata, "title", nullptr, 0); t && t->value) meta.title = t->value;
-        if (AVDictionaryEntry* a = av_dict_get(fmt->metadata, "artist", nullptr, 0); a && a->value) meta.artist = a->value;
+        if (AVDictionaryEntry* t = av_dict_get(fmt->metadata, "title", nullptr, 0); t && t->value) {
+            meta.title = t->value;
+        }
+        if (AVDictionaryEntry* a = av_dict_get(fmt->metadata, "artist", nullptr, 0); a && a->value) {
+            meta.artist = a->value;
+        }
 
         {
             std::lock_guard<std::mutex> lock(metaMutex);
@@ -128,8 +137,11 @@ public:
         }
 
         double dur = 0.0;
-        if (st->duration != AV_NOPTS_VALUE) dur = st->duration * av_q2d(st->time_base);
-        else if (fmt->duration != AV_NOPTS_VALUE) dur = static_cast<double>(fmt->duration) / AV_TIME_BASE;
+        if (st->duration != AV_NOPTS_VALUE) {
+            dur = st->duration * av_q2d(st->time_base);
+        } else if (fmt->duration != AV_NOPTS_VALUE) {
+            dur = static_cast<double>(fmt->duration) / AV_TIME_BASE;
+        }
 
         durationSec.store(std::max(0.0, dur));
         positionSec.store(0.0);
@@ -172,8 +184,12 @@ private:
         AVFilterContext* sink = nullptr;
 
         void Reset() {
-            if (graph) { avfilter_graph_free(&graph); graph = nullptr; }
-            src = nullptr; sink = nullptr;
+            if (graph) {
+                avfilter_graph_free(&graph);
+                graph = nullptr;
+            }
+            src = nullptr;
+            sink = nullptr;
         }
         ~TempoGraph() { Reset(); }
 
@@ -182,24 +198,45 @@ private:
             graph = avfilter_graph_alloc();
             if (!graph) return false;
 
-            char chDesc[64] = {0};
-            av_channel_layout_describe(&chLayout, chDesc, sizeof(chDesc));
+            std::array<char, 64> chDesc{};
+            av_channel_layout_describe(&chLayout, chDesc.data(), chDesc.size());
+            const char* fmtName = av_get_sample_fmt_name(fmt);
             std::string args = "time_base=1/" + std::to_string(sampleRate) +
                                ":sample_rate=" + std::to_string(sampleRate) +
-                               ":sample_fmt=" + std::string(av_get_sample_fmt_name(fmt)) +
-                               ":channel_layout=" + std::string(chDesc);
+                               ":sample_fmt=" + std::string(fmtName ? fmtName : "fltp") +
+                               ":channel_layout=" + std::string(chDesc.data());
 
-            if (avfilter_graph_create_filter(&src, avfilter_get_by_name("abuffer"), "in", args.c_str(), nullptr, graph) < 0) return false;
-            if (avfilter_graph_create_filter(&sink, avfilter_get_by_name("abuffersink"), "out", nullptr, nullptr, graph) < 0) return false;
+            const AVFilter* abuf = avfilter_get_by_name("abuffer");
+            const AVFilter* abufSink = avfilter_get_by_name("abuffersink");
+            if (!abuf || !abufSink) return false;
+
+            if (avfilter_graph_create_filter(&src, abuf, "in", args.c_str(), nullptr, graph) < 0) {
+                return false;
+            }
+            if (avfilter_graph_create_filter(&sink, abufSink, "out", nullptr, nullptr, graph) < 0) {
+                return false;
+            }
 
             std::string fSpec = "atempo=" + std::to_string(std::clamp(speed, 0.5f, 2.0f));
             AVFilterInOut* outputs = avfilter_inout_alloc();
             AVFilterInOut* inputs = avfilter_inout_alloc();
-            outputs->name = av_strdup("in"); outputs->filter_ctx = src; outputs->pad_idx = 0; outputs->next = nullptr;
-            inputs->name = av_strdup("out"); inputs->filter_ctx = sink; inputs->pad_idx = 0; inputs->next = nullptr;
+            if (!outputs || !inputs) {
+                avfilter_inout_free(&inputs);
+                avfilter_inout_free(&outputs);
+                return false;
+            }
+            outputs->name = av_strdup("in");
+            outputs->filter_ctx = src;
+            outputs->pad_idx = 0;
+            outputs->next = nullptr;
+            inputs->name = av_strdup("out");
+            inputs->filter_ctx = sink;
+            inputs->pad_idx = 0;
+            inputs->next = nullptr;
 
             int ret = avfilter_graph_parse_ptr(graph, fSpec.c_str(), &inputs, &outputs, nullptr);
-            avfilter_inout_free(&inputs); avfilter_inout_free(&outputs);
+            avfilter_inout_free(&inputs);
+            avfilter_inout_free(&outputs);
             return (ret >= 0 && avfilter_graph_config(graph, nullptr) >= 0);
         }
     };
@@ -228,11 +265,15 @@ private:
         SwrContext* swr = nullptr;
         swr_alloc_set_opts2(&swr, &outLayout, AV_SAMPLE_FMT_S16, kOutSampleRate,
                             &decCtx->ch_layout, decCtx->sample_fmt, decCtx->sample_rate, 0, nullptr);
-        swr_init(swr);
+        if (swr && swr_init(swr) < 0) {
+            swr_free(&swr);
+        }
 
         TempoGraph tempo;
         bool useTempo = std::abs(playbackSpeed.load() - 1.0f) > 0.01f;
-        if (useTempo) tempo.Init(decCtx->sample_rate, decCtx->sample_fmt, decCtx->ch_layout, playbackSpeed.load());
+        if (useTempo) {
+            tempo.Init(decCtx->sample_rate, decCtx->sample_fmt, decCtx->ch_layout, playbackSpeed.load());
+        }
 
         AVPacket* pkt = av_packet_alloc();
         AVFrame* frame = av_frame_alloc();
@@ -241,10 +282,13 @@ private:
         std::vector<int16_t> pcmOut;
 
         auto WriteResampled = [&](AVFrame* f) {
+            if (!swr || !f) return;
             int outSamples = swr_get_out_samples(swr, f->nb_samples);
+            if (outSamples <= 0) return;
             pcmOut.resize(static_cast<size_t>(outSamples) * kOutChannels);
             uint8_t* outPtr = reinterpret_cast<uint8_t*>(pcmOut.data());
-            int conv = swr_convert(swr, &outPtr, outSamples, const_cast<const uint8_t**>(f->extended_data), f->nb_samples);
+            const uint8_t* const* inData = const_cast<const uint8_t* const*>(f->extended_data);
+            int conv = swr_convert(swr, &outPtr, outSamples, inData, f->nb_samples);
             if (conv > 0) {
                 float gain = volumeGain.load();
                 if (std::abs(gain - 1.0f) > 0.01f) {
@@ -270,20 +314,24 @@ private:
                     avformat_seek_file(fmt, audioIdx, INT64_MIN, ts, INT64_MAX, 0);
                 }
                 avcodec_flush_buffers(decCtx);
-                swr_init(swr);
+                if (swr) swr_init(swr);
                 AAudioStream_requestFlush(stream);
                 AAudioStream_requestStart(stream);
-                if (useTempo) tempo.Init(decCtx->sample_rate, decCtx->sample_fmt, decCtx->ch_layout, playbackSpeed.load());
+                if (useTempo) {
+                    tempo.Init(decCtx->sample_rate, decCtx->sample_fmt, decCtx->ch_layout, playbackSpeed.load());
+                }
             }
             if (speedDirty.exchange(false)) {
                 float sp = playbackSpeed.load();
                 useTempo = std::abs(sp - 1.0f) > 0.01f;
-                if (useTempo) tempo.Init(decCtx->sample_rate, decCtx->sample_fmt, decCtx->ch_layout, sp);
-                else tempo.Reset();
+                if (useTempo) {
+                    tempo.Init(decCtx->sample_rate, decCtx->sample_fmt, decCtx->ch_layout, sp);
+                } else {
+                    tempo.Reset();
+                }
             }
 
-            int r = av_read_frame(fmt, pkt);
-            if (r < 0) {
+            if (av_read_frame(fmt, pkt) < 0) {
                 if (!stopRequested.load()) {
                     isPlaying.store(false);
                     trackFinished.store(true);
@@ -291,24 +339,22 @@ private:
                 }
                 break;
             }
-            if (pkt->stream_index == audioIdx) {
-                if (avcodec_send_packet(decCtx, pkt) >= 0) {
-                    while (!stopRequested.load() && avcodec_receive_frame(decCtx, frame) >= 0) {
-                        if (frame->pts != AV_NOPTS_VALUE) {
-                            positionSec.store(frame->pts * av_q2d(st->time_base));
-                        }
-                        if (useTempo && tempo.src && tempo.sink) {
-                            if (av_buffersrc_add_frame_flags(tempo.src, frame, AV_BUFFERSRC_FLAG_KEEP_REF) >= 0) {
-                                while (av_buffersink_get_frame(tempo.sink, filtFrame) >= 0) {
-                                    WriteResampled(filtFrame);
-                                    av_frame_unref(filtFrame);
-                                }
-                            }
-                        } else {
-                            WriteResampled(frame);
-                        }
-                        av_frame_unref(frame);
+            if (pkt->stream_index == audioIdx && avcodec_send_packet(decCtx, pkt) >= 0) {
+                while (!stopRequested.load() && avcodec_receive_frame(decCtx, frame) >= 0) {
+                    if (!seekRequested.load() && frame->pts != AV_NOPTS_VALUE) {
+                        positionSec.store(frame->pts * av_q2d(st->time_base));
                     }
+                    if (useTempo && tempo.src && tempo.sink) {
+                        if (av_buffersrc_add_frame_flags(tempo.src, frame, AV_BUFFERSRC_FLAG_KEEP_REF) >= 0) {
+                            while (av_buffersink_get_frame(tempo.sink, filtFrame) >= 0) {
+                                WriteResampled(filtFrame);
+                                av_frame_unref(filtFrame);
+                            }
+                        }
+                    } else {
+                        WriteResampled(frame);
+                    }
+                    av_frame_unref(frame);
                 }
             }
             av_packet_unref(pkt);
@@ -319,7 +365,7 @@ private:
         av_frame_free(&filtFrame);
         av_frame_free(&frame);
         av_packet_free(&pkt);
-        swr_free(&swr);
+        if (swr) swr_free(&swr);
         avcodec_free_context(&decCtx);
         avformat_close_input(&fmt);
     }
