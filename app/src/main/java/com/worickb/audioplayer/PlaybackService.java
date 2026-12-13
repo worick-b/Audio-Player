@@ -6,6 +6,11 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -14,6 +19,10 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.SharedMemory;
+import android.system.OsConstants;
+
+import java.nio.ByteBuffer;
 
 public class PlaybackService extends Service {
     public static final String CHANNEL_ID = "worickb_player_channel";
@@ -31,6 +40,11 @@ public class PlaybackService extends Service {
     private AudioFocusRequest focusRequest;
     private boolean ignoreAudioFocus = true;
     private boolean currentlyPlaying = false;
+    private Typeface iconTypeface;
+    private String repeatOffGlyph;
+    private String repeatGlyph;
+    private String repeat1Glyph;
+    private String closeGlyph;
 
     public static PlaybackService getInstance() {
         return instance;
@@ -157,10 +171,14 @@ public class PlaybackService extends Service {
     public void updateNotification(String title, String artist, boolean isPlaying, long posMs, long durMs, float speed, int repeatMode) {
         this.currentlyPlaying = isPlaying;
         syncFocus(isPlaying);
+        ensureIconFontLoaded();
 
         String repeatLabel = (repeatMode == 0) ? "Rep: Off"
                            : (repeatMode == 1) ? "Rep: Pasta" : "Rep: 1 Faixa";
-        android.graphics.drawable.Icon repeatIcon = buildRepeatIcon(repeatMode);
+        String repGlyph = (repeatMode == 0) ? repeatOffGlyph
+                        : (repeatMode == 1) ? repeatGlyph : repeat1Glyph;
+        Icon repeatIcon = buildLucideIcon(repGlyph);
+        Icon closeIcon = buildLucideIcon(closeGlyph);
 
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
@@ -208,7 +226,7 @@ public class PlaybackService extends Service {
           .addAction(new Notification.Action.Builder(playIcon, playLabel, playPi).build())
           .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Próxima", nextPi).build())
           .addAction(new Notification.Action.Builder(repeatIcon, repeatLabel, repeatPi).build())
-          .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Fechar", stopPi).build())
+          .addAction(new Notification.Action.Builder(closeIcon, "Fechar", stopPi).build())
           .setStyle(new Notification.MediaStyle()
               .setMediaSession(mediaSession.getSessionToken())
               .setShowActionsInCompactView(0, 1, 2));
@@ -222,35 +240,40 @@ public class PlaybackService extends Service {
         return PendingIntent.getService(this, reqCode, i, PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private android.graphics.drawable.Icon buildRepeatIcon(int mode) {
-        int s = 96;
-        android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888);
-        android.graphics.Canvas c = new android.graphics.Canvas(bmp);
-        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFFFFFFFF);
-        p.setStyle(android.graphics.Paint.Style.STROKE);
-        p.setStrokeWidth(7.5f);
-        p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
-        p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
-
-        android.graphics.RectF oval = new android.graphics.RectF(18f, 20f, 78f, 76f);
-        c.drawArc(oval, 200f, 140f, false, p);
-        c.drawArc(oval, 20f, 140f, false, p);
-        c.drawLine(75f, 36f, 79f, 22f, p);
-        c.drawLine(75f, 36f, 61f, 34f, p);
-        c.drawLine(21f, 60f, 17f, 74f, p);
-        c.drawLine(21f, 60f, 35f, 62f, p);
-
-        if (mode == 0) {
-            c.drawLine(20f, 76f, 76f, 20f, p);
-        } else if (mode == 2) {
-            p.setStyle(android.graphics.Paint.Style.FILL);
-            p.setTextAlign(android.graphics.Paint.Align.CENTER);
-            p.setTextSize(34f);
-            p.setFakeBoldText(true);
-            c.drawText("1", s * 0.5f, 60f, p);
+    private void ensureIconFontLoaded() {
+        if (iconTypeface == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            byte[] ttf = nativeGetIconFontBytes();
+            if (ttf != null && ttf.length > 0) {
+                try (SharedMemory shm = SharedMemory.create("ktui_icons", ttf.length)) {
+                    ByteBuffer map = shm.mapReadWrite();
+                    map.put(ttf);
+                    SharedMemory.unmap(map);
+                    shm.setProtect(OsConstants.PROT_READ);
+                    iconTypeface = new Typeface.Builder(shm.getFdDup()).build();
+                } catch (Exception ignored) {}
+            }
         }
-        return android.graphics.drawable.Icon.createWithBitmap(bmp);
+        if (repeatOffGlyph == null) repeatOffGlyph = nativeGetIconGlyph(0);
+        if (repeatGlyph == null) repeatGlyph = nativeGetIconGlyph(1);
+        if (repeat1Glyph == null) repeat1Glyph = nativeGetIconGlyph(2);
+        if (closeGlyph == null) closeGlyph = nativeGetIconGlyph(3);
+    }
+
+    private Icon buildLucideIcon(String glyph) {
+        int s = 96;
+        Bitmap bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        if (iconTypeface != null && glyph != null) {
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(0xFFFFFFFF);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTypeface(iconTypeface);
+            p.setTextSize(68f);
+            Paint.FontMetrics fm = p.getFontMetrics();
+            float baseY = (s - (fm.ascent + fm.descent)) * 0.5f;
+            c.drawText(glyph, s * 0.5f, baseY, p);
+        }
+        return Icon.createWithBitmap(bmp);
     }
 
     private void createNotificationChannel() {
@@ -264,4 +287,6 @@ public class PlaybackService extends Service {
 
     private static native void nativeMediaCommand(int cmd);
     private static native void nativeMediaSeek(double targetSec);
+    private static native byte[] nativeGetIconFontBytes();
+    private static native String nativeGetIconGlyph(int kind);
 }
