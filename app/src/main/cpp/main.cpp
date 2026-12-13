@@ -74,6 +74,11 @@ void OnRequestRedrawJNI() {
 }
 
 void SyncNotificationJNI() {
+    if (g_eng.app.engine.trackFinished.exchange(false)) {
+        std::lock_guard<std::recursive_mutex> lock(g_eng.appMutex);
+        g_eng.app.PlayNext(true);
+        return;
+    }
     if (!g_eng.midSyncNotif || !g_eng.app.engine.hasTrack.load()) return;
     auto meta = g_eng.app.engine.GetMetadataSnapshot();
     bool playing = g_eng.app.engine.isPlaying.load();
