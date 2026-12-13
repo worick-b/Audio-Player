@@ -163,7 +163,13 @@ public:
     void StopAndClose() {
         stopRequested.store(true);
         isPlaying.store(false);
-        if (workerThread.joinable()) workerThread.join();
+        if (workerThread.joinable()) {
+            if (workerThread.get_id() == std::this_thread::get_id()) {
+                workerThread.detach();
+            } else {
+                workerThread.join();
+            }
+        }
         hasTrack.store(false);
         positionSec.store(0.0);
         durationSec.store(0.0);
@@ -265,9 +271,7 @@ private:
         SwrContext* swr = nullptr;
         swr_alloc_set_opts2(&swr, &outLayout, AV_SAMPLE_FMT_S16, kOutSampleRate,
                             &decCtx->ch_layout, decCtx->sample_fmt, decCtx->sample_rate, 0, nullptr);
-        if (swr && swr_init(swr) < 0) {
-            swr_free(&swr);
-        }
+        if (swr && swr_init(swr) < 0) swr_free(&swr);
 
         TempoGraph tempo;
         bool useTempo = std::abs(playbackSpeed.load() - 1.0f) > 0.01f;
@@ -330,12 +334,10 @@ private:
                     tempo.Reset();
                 }
             }
-
             if (av_read_frame(fmt, pkt) < 0) {
                 if (!stopRequested.load()) {
                     isPlaying.store(false);
                     trackFinished.store(true);
-                    if (onMetadataChanged) onMetadataChanged();
                 }
                 break;
             }
@@ -368,6 +370,10 @@ private:
         if (swr) swr_free(&swr);
         avcodec_free_context(&decCtx);
         avformat_close_input(&fmt);
+
+        if (trackFinished.load() && onMetadataChanged) {
+            onMetadataChanged();
+        }
     }
 };
 
