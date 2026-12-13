@@ -87,6 +87,7 @@ public class PlaybackService extends Service {
                 stopSelf();
             }
         });
+        startForeground(NOTIF_ID, buildIdleNotification());
         mediaSession.setActive(true);
     }
 
@@ -164,6 +165,23 @@ public class PlaybackService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    private Notification buildIdleNotification() {
+        Intent openIntent = new Intent(this, MainActivity.class);
+        PendingIntent contentPi = PendingIntent.getActivity(
+            this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE
+        );
+        Notification.Builder nb = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            ? new Notification.Builder(this, CHANNEL_ID)
+            : new Notification.Builder(this);
+        return nb.setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("Worick B. Audio Player")
+            .setContentText("Pronto para reproduzir")
+            .setContentIntent(contentPi)
+            .setOngoing(false)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .build();
     }
 
     public void updateNotification(String title, String artist, boolean isPlaying, long posMs, long durMs, float speed, int repeatMode) {
