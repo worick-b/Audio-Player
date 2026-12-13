@@ -3,7 +3,7 @@ project(WorickBAudioPlayer LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-add_compile_options(-Os -pipe -DNDEBUG -fno-math-errno -fno-trapping-math -ffunction-sections -fdata-sections)
+add_compile_options(-DNDEBUG)
 
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../..")
 set(TP_DIR "${ROOT_DIR}/third_party")
