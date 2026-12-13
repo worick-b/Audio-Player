@@ -50,17 +50,6 @@ public:
     uint64_t sleepDeadlineMs = 0;
 
     bool sideMenuOpen = false;
-    uint64_t lastMenuToggleMs = 0;
-
-    bool CanToggleSideMenu() noexcept {
-        using namespace std::chrono;
-        uint64_t now = static_cast<uint64_t>(
-            duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count()
-        );
-        if (now - lastMenuToggleMs < 220ULL) return false;
-        lastMenuToggleMs = now;
-        return true;
-    }
     bool dirChangedThisFrame = false;
     bool needsStoragePermission = false;
     std::string configFilePath;
@@ -208,9 +197,7 @@ public:
             }
             ctx.SameLineRight(46);
             if (ctx.Button(std::string(KTUI_Icons::Menu), 46, 34, ctx.style.secondaryBtn, ctx.style.secondaryBtnHover)) {
-                if (CanToggleSideMenu()) {
-                    sideMenuOpen = !sideMenuOpen;
-                }
+                sideMenuOpen = !sideMenuOpen;
             }
 
             fs::path lim = rootLimit.lexically_normal();
@@ -242,9 +229,7 @@ public:
         int listH = std::max(140, ctx.GetLogicalHeight() - 155 - playerReserveDp - safeBottomDp);
 
         if (auto c = ctx.Child("folder_browser", -1, listH, true)) {
-            if (dirChangedThisFrame) {
-                return;
-            }
+            if (dirChangedThisFrame) return;
             if (subDirs.empty() && mediaFiles.empty()) {
                 ctx.TextColored(ctx.style.textDim, "Nenhuma pasta ou mídia suportada aqui.");
                 return;
@@ -397,9 +382,7 @@ public:
             ctx.TextTitle(hdr, ctx.style.accent);
             ctx.SameLineRight(36);
             if (ctx.Button(std::string(KTUI_Icons::SquareX), 36, 30, ctx.style.secondaryBtn, ctx.style.secondaryBtnHover)) {
-                if (CanToggleSideMenu()) {
-                    sideMenuOpen = false;
-                }
+                sideMenuOpen = false;
             }
             ctx.Separator();
 
