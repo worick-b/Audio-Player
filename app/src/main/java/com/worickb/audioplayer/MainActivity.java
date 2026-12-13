@@ -269,7 +269,11 @@ public class MainActivity extends Activity {
         public void onDrawFrame(GL10 gl) {
             removeCallbacks(redrawRunnable);
             int nextDelayMs = nativeRender();
-            if (nextDelayMs > 0) postDelayed(redrawRunnable, nextDelayMs);
+            if (nextDelayMs < 0) {
+                requestRender();
+            } else if (nextDelayMs > 0) {
+                postDelayed(redrawRunnable, nextDelayMs);
+            }
         }
 
         @Override
