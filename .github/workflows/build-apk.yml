@@ -70,14 +70,18 @@ jobs:
           glyf = font.getGlyphSet()
           upm = float(font["head"].unitsPerEm)
           asc = float(font["hhea"].ascent)
-          scale = 24.0 / upm
+          pad_scale = 0.72
+          scale = (24.0 / upm) * pad_scale
+          offset = 24.0 * (1.0 - pad_scale) * 0.5
 
           os.makedirs("app/src/main/res/drawable", exist_ok=True)
           for cpp_name, fname in targets.items():
               m = re.search(rf'\b{cpp_name}\s*=\s*"((?:\\x[0-9A-Fa-f]{{2}})+)"', hdr)
               raw = bytes(int(h, 16) for h in re.findall(r"\\x([0-9A-Fa-f]{2})", m.group(1)))
               pen = SVGPathPen(glyf)
-              glyf[cmap[ord(raw.decode("utf-8"))]].draw(TransformPen(pen, (scale, 0.0, 0.0, -scale, 0.0, asc * scale)))
+              glyf[cmap[ord(raw.decode("utf-8"))]].draw(
+                  TransformPen(pen, (scale, 0.0, 0.0, -scale, offset, asc * scale + offset))
+              )
               xml = (
                   f'<vector xmlns:android="{ns}" android:width="24dp" android:height="24dp" '
                   f'android:viewportWidth="24" android:viewportHeight="24">'
