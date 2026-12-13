@@ -70,7 +70,7 @@ jobs:
           glyf = font.getGlyphSet()
           upm = float(font["head"].unitsPerEm)
           asc = float(font["hhea"].ascent)
-          pad_scale = 0.72
+          pad_scale = 0.62
           scale = (24.0 / upm) * pad_scale
           offset = 24.0 * (1.0 - pad_scale) * 0.5
 
