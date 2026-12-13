@@ -46,8 +46,6 @@ public:
     std::function<void(bool)> onIgnoreFocusChanged;
     RepeatMode repeatMode = RepeatMode::Folder;
     int speedIdx = 1;
-    int sleepMinutesIdx = 0;
-    uint64_t sleepDeadlineMs = 0;
 
     bool sideMenuOpen = false;
     bool dirChangedThisFrame = false;
@@ -377,36 +375,30 @@ public:
     }
 
     void RenderSideMenu(KTUI::Context& ctx) {
+        int prevAnimFps = ctx.style.animFps;
+        if (sideMenuOpen) ctx.style.animFps = 30;
+
         if (auto drawer = ctx.SideMenu("player_drawer", sideMenuOpen, 290)) {
-            std::string hdr = std::string(KTUI_Icons::Settings) + "  Menu & Ajustes";
-            ctx.TextTitle(hdr, ctx.style.accent);
+            static const std::string kHdr = std::string(KTUI_Icons::Settings) + "  Menu & Ajustes";
+            static const std::string kCloseIcon = std::string(KTUI_Icons::SquareX);
+            static const std::vector<std::string> kSpeeds = { "0.75x", "1.0x", "1.25x", "1.5x", "2.0x" };
+            static const std::array<float, 5> kSpeedVals = { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
+            static const std::string kDlLbl = std::string(KTUI_Icons::ExternalLink) + " Baixar nova versão";
+            static const std::string kGhLbl = std::string(KTUI_Icons::ExternalLink) + " Repositório GitHub";
+            static const std::string kGhUrl = std::string("https://github.com") + "/worick-b/Audio-Player";
+            static const std::string kLicLbl = std::string(KTUI_Icons::Info) + " Licenças & Créditos FOSS";
+
+            ctx.TextTitle(kHdr, ctx.style.accent);
             ctx.SameLineRight(36);
-            if (ctx.Button(std::string(KTUI_Icons::SquareX), 36, 30, ctx.style.secondaryBtn, ctx.style.secondaryBtnHover)) {
+            if (ctx.Button(kCloseIcon, 36, 30, ctx.style.secondaryBtn, ctx.style.secondaryBtnHover)) {
                 sideMenuOpen = false;
             }
             ctx.Separator();
 
             ctx.SeparatorText("REPRODUÇÃO");
-            std::vector<std::string> speeds = { "0.75x", "1.0x", "1.25x", "1.5x", "2.0x" };
-            static const std::array<float, 5> kSpeedVals = { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
-            if (ctx.SegmentedControl(speedIdx, speeds, -1, 34)) {
+            if (ctx.SegmentedControl(speedIdx, kSpeeds, -1, 34)) {
                 engine.SetSpeed(kSpeedVals.at(static_cast<size_t>(speedIdx)));
                 if (onSyncNotification) onSyncNotification();
-            }
-
-            std::vector<std::string> timers = { "Timer Off", "15m", "30m", "60m" };
-            static const std::array<int, 4> kTimerMins = { 0, 15, 30, 60 };
-            if (ctx.SegmentedControl(sleepMinutesIdx, timers, -1, 34)) {
-                int mins = kTimerMins.at(static_cast<size_t>(sleepMinutesIdx));
-                if (mins > 0) {
-                    using namespace std::chrono;
-                    uint64_t now = static_cast<uint64_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
-                    sleepDeadlineMs = now + static_cast<uint64_t>(mins) * 60000ULL;
-                    ctx.Toast("Sleep Timer: " + std::to_string(mins) + " min", ctx.style.accent, 2000);
-                } else {
-                    sleepDeadlineMs = 0;
-                    ctx.Toast("Sleep Timer desativado", ctx.style.textDim, 1500);
-                }
             }
 
             if (ctx.ToggleSwitch("Ignorar Foco de Áudio", ignoreAudioFocus)) {
@@ -439,43 +431,30 @@ public:
                 ctx.RequestRedraw(true);
             }
 
-            std::string updLbl = std::string(KTUI_Icons::RefreshCw) + (checkingUpdate ? " Verificando" : " Verificar Atualização");
+            std::string updLbl = std::string(KTUI_Icons::RefreshCw) +
+                                 (checkingUpdate ? " Verificando" : " Verificar Atualização");
             if (ctx.SelectableRow(updLbl, updateStatusText, updateAvailable, 38) && !checkingUpdate) {
                 checkingUpdate = true;
                 updateStatusText = "Buscando";
                 if (onCheckUpdate) onCheckUpdate(appVersion);
             }
-            if (updateAvailable) {
-                std::string dlLbl = std::string(KTUI_Icons::ExternalLink) + " Baixar nova versão";
-                if (ctx.SelectableRow(dlLbl, "", true, 36) && onOpenUrl) {
-                    onOpenUrl(latestReleaseUrl);
-                }
+            if (updateAvailable && ctx.SelectableRow(kDlLbl, "", true, 36) && onOpenUrl) {
+                onOpenUrl(latestReleaseUrl);
             }
-
-            std::string ghLbl = std::string(KTUI_Icons::ExternalLink) + " Repositório GitHub";
-            if (ctx.SelectableRow(ghLbl, "worick-b", false, 38) && onOpenUrl) {
-                onOpenUrl(std::string("https://github.com") + "/worick-b/Audio-Player");
+            if (ctx.SelectableRow(kGhLbl, "worick-b", false, 38) && onOpenUrl) {
+                onOpenUrl(kGhUrl);
             }
-
-            std::string licLbl = std::string(KTUI_Icons::Info) + " Licenças & Créditos FOSS";
-            if (ctx.SelectableRow(licLbl, "", false, 38)) {
+            if (ctx.SelectableRow(kLicLbl, "", false, 38)) {
                 sideMenuOpen = false;
                 ctx.OpenPopup("modal_licenses");
             }
         }
+
+        ctx.style.animFps = prevAnimFps;
     }
 
     void Render(KTUI::Context& ctx) {
         if (engine.trackFinished.exchange(false)) PlayNext(true);
-        if (sleepDeadlineMs > 0) {
-            using namespace std::chrono;
-            uint64_t now = static_cast<uint64_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
-            if (now >= sleepDeadlineMs) {
-                sleepDeadlineMs = 0;
-                sleepMinutesIdx = 0;
-                engine.SetPaused(true);
-            }
-        }
         RenderHeader(ctx);
         RenderFolderList(ctx);
         RenderNowPlayingBar(ctx);
