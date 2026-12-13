@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <GLES3/gl3.h>
+#include <mutex>
 #include "nanovg.h"
 #include "PlayerUI.hpp"
 
@@ -15,6 +16,7 @@ struct EngineState {
     NVGcontext* vg = nullptr;
     KTUI::Context ui{};
     WorickBPlayer::PlayerApp app{};
+    std::mutex appMutex{};
     JavaVM* jvm = nullptr;
     jobject activityObj = nullptr;
     jmethodID midRequestRender = nullptr;
@@ -65,24 +67,24 @@ void CallVoidStringMethodJNI(jmethodID mid, const std::string& str) {
 
 void OnRequestRedrawJNI() {
     if (g_eng.midRequestRender) {
-        WithJNIEnv([](JNIEnv* env) { env->CallVoidMethod(g_eng.activityObj, g_eng.midRequestRender); });
+        WithJNIEnv([](JNIEnv* env) {
+            env->CallVoidMethod(g_eng.activityObj, g_eng.midRequestRender);
+        });
     }
 }
 
 void SyncNotificationJNI() {
-    if (g_eng.app.engine.trackFinished.exchange(false)) {
-        std::thread([]() {
-            g_eng.app.PlayNext(true);
-        }).detach();
-        return;
-    }
     if (!g_eng.midSyncNotif || !g_eng.app.engine.hasTrack.load()) return;
     auto meta = g_eng.app.engine.GetMetadataSnapshot();
     bool playing = g_eng.app.engine.isPlaying.load();
     jlong posMs = static_cast<jlong>(g_eng.app.engine.positionSec.load() * 1000.0);
     jlong durMs = static_cast<jlong>(g_eng.app.engine.durationSec.load() * 1000.0);
     jfloat speed = g_eng.app.engine.playbackSpeed.load();
-    jint repMode = static_cast<jint>(g_eng.app.repeatMode);
+    jint repMode = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_eng.appMutex);
+        repMode = static_cast<jint>(g_eng.app.repeatMode);
+    }
 
     WithJNIEnv([&](JNIEnv* env) {
         jstring jTitle = env->NewStringUTF(meta.title.c_str());
@@ -109,7 +111,9 @@ bool CheckStoragePermJNI() {
 
 void OpenStoragePermJNI() {
     if (g_eng.midOpenPerm) {
-        WithJNIEnv([](JNIEnv* env) { env->CallVoidMethod(g_eng.activityObj, g_eng.midOpenPerm); });
+        WithJNIEnv([](JNIEnv* env) {
+            env->CallVoidMethod(g_eng.activityObj, g_eng.midOpenPerm);
+        });
     }
 }
 
@@ -127,8 +131,14 @@ void SavePlayerConfig() {
 }
 
 void ReleaseNativeResources(JNIEnv* env) {
-    if (g_eng.vg) { nvgDeleteGLES3(g_eng.vg); g_eng.vg = nullptr; }
-    if (env && g_eng.activityObj) { env->DeleteGlobalRef(g_eng.activityObj); g_eng.activityObj = nullptr; }
+    if (g_eng.vg) {
+        nvgDeleteGLES3(g_eng.vg);
+        g_eng.vg = nullptr;
+    }
+    if (env && g_eng.activityObj) {
+        env->DeleteGlobalRef(g_eng.activityObj);
+        g_eng.activityObj = nullptr;
+    }
     g_eng.midRequestRender = nullptr;
     g_eng.midRasterGlyph = nullptr;
     g_eng.midIgnoreFocus = nullptr;
@@ -176,6 +186,7 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
 
     g_eng.vg = nvgCreateGLES3(NVG_ANTIALIAS | NVG_STENCIL_STROKES);
     g_eng.ui.ApplyTheme(KTUI::Theme::SilverFang);
+
     if (!g_eng.app.configFilePath.empty()) {
         g_eng.ui.LoadConfig(g_eng.app.configFilePath);
         std::string savedDir = g_eng.ui.GetConfigStr("last_dir");
@@ -239,19 +250,22 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
 
 JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_PlaybackService_nativeMediaCommand(JNIEnv*, jclass, jint cmd) {
-    if (cmd == 0) g_eng.app.engine.TogglePlayPause();
-    else if (cmd == 1) g_eng.app.PlayNext(false);
-    else if (cmd == 2) g_eng.app.PlayPrevious();
-    else if (cmd == 3) g_eng.app.engine.StopAndClose();
-    else if (cmd == 4) g_eng.app.engine.SetPaused(true);
-    else if (cmd == 5) {
-        int nextMode = (static_cast<int>(g_eng.app.repeatMode) + 1) % 3;
-        g_eng.app.repeatMode = static_cast<WorickBPlayer::RepeatMode>(nextMode);
-        const char* msg = (nextMode == 0) ? "Repetir: Off"
-                        : (nextMode == 1) ? "Repetir: Pasta" : "Repetir: 1 Faixa";
-        g_eng.ui.Toast(msg, g_eng.ui.style.accent, 1500);
-        SyncNotificationJNI();
+    {
+        std::lock_guard<std::mutex> lock(g_eng.appMutex);
+        if (cmd == 0) g_eng.app.engine.TogglePlayPause();
+        else if (cmd == 1) g_eng.app.PlayNext(false);
+        else if (cmd == 2) g_eng.app.PlayPrevious();
+        else if (cmd == 3) g_eng.app.engine.StopAndClose();
+        else if (cmd == 4) g_eng.app.engine.SetPaused(true);
+        else if (cmd == 5) {
+            int nextMode = (static_cast<int>(g_eng.app.repeatMode) + 1) % 3;
+            g_eng.app.repeatMode = static_cast<WorickBPlayer::RepeatMode>(nextMode);
+            const char* msg = (nextMode == 0) ? "Repetir: Off"
+                            : (nextMode == 1) ? "Repetir: Pasta" : "Repetir: 1 Faixa";
+            g_eng.ui.Toast(msg, g_eng.ui.style.accent, 1500);
+        }
     }
+    SyncNotificationJNI();
     OnRequestRedrawJNI();
 }
 
@@ -284,8 +298,18 @@ JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_MainActivity_nativeUpdateResult(JNIEnv* env, jobject, jstring jTag, jstring jUrl, jboolean jNewer, jboolean jErr) {
     g_eng.app.checkingUpdate = false;
     std::string tag, url;
-    if (jTag) { if (const char* u = env->GetStringUTFChars(jTag, nullptr)) { tag = u; env->ReleaseStringUTFChars(jTag, u); } }
-    if (jUrl) { if (const char* u = env->GetStringUTFChars(jUrl, nullptr)) { url = u; env->ReleaseStringUTFChars(jUrl, u); } }
+    if (jTag) {
+        if (const char* u = env->GetStringUTFChars(jTag, nullptr)) {
+            tag = u;
+            env->ReleaseStringUTFChars(jTag, u);
+        }
+    }
+    if (jUrl) {
+        if (const char* u = env->GetStringUTFChars(jUrl, nullptr)) {
+            url = u;
+            env->ReleaseStringUTFChars(jUrl, u);
+        }
+    }
     if (jErr == JNI_TRUE) {
         g_eng.app.updateAvailable = false;
         g_eng.app.updateStatusText = "Sem conexão / Erro";
@@ -306,12 +330,16 @@ JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_MainActivity_nativeDestroy(JNIEnv*, jobject) {
     SavePlayerConfig();
     if (!g_eng.app.engine.hasTrack.load()) g_eng.app.engine.StopAndClose();
-    if (g_eng.vg) { nvgDeleteGLES3(g_eng.vg); g_eng.vg = nullptr; }
+    if (g_eng.vg) {
+        nvgDeleteGLES3(g_eng.vg);
+        g_eng.vg = nullptr;
+    }
 }
 
 JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_MainActivity_nativeResize(JNIEnv*, jobject, jint w, jint h, jint topInset, jint bottomInset) {
-    g_eng.width = w; g_eng.height = h;
+    g_eng.width = w;
+    g_eng.height = h;
     g_eng.ui.SetSafeAreaInsets(topInset, bottomInset);
 }
 
@@ -327,7 +355,10 @@ Java_com_worickb_audioplayer_MainActivity_nativeRender(JNIEnv*, jobject) {
         int topDp = static_cast<int>(static_cast<float>(g_eng.ui.safeAreaTop) / std::max(0.01f, g_eng.ui.dpiScale));
         if (topDp > 0) g_eng.ui.Spacing(topDp);
     }
-    g_eng.app.Render(g_eng.ui);
+    {
+        std::lock_guard<std::mutex> lock(g_eng.appMutex);
+        g_eng.app.Render(g_eng.ui);
+    }
     g_eng.ui.EndFrame();
     jint uiDelay = static_cast<jint>(g_eng.ui.GetNextFrameDelayMs());
     if (!g_eng.app.engine.isPlaying.load()) return uiDelay;
