@@ -204,10 +204,7 @@ Java_com_worickb_audioplayer_MainActivity_nativeInit(JNIEnv* env, jobject thiz, 
     }
 
     g_eng.ui.InitGLES3(g_eng.vg, density);
-    g_eng.ui.LoadIconFontFromMemory(
-        KTUI::kIconFontTTF.data(),
-        static_cast<int>(KTUI::kIconFontTTF.size())
-    );
+    g_eng.ui.LoadIconFontFromMemory(KTUI::kIconFontTTF.data(), static_cast<int>(KTUI::kIconFontTTF.size()));
     g_eng.ui.onRequestRedraw = OnRequestRedrawJNI;
     g_eng.ui.onRasterizeGlyph = [](uint32_t cp, int cellSize, std::vector<uint8_t>& outRgba) -> bool {
         if (!g_eng.midRasterGlyph) return false;
@@ -275,41 +272,12 @@ Java_com_worickb_audioplayer_PlaybackService_nativeMediaSeek(JNIEnv*, jclass, jd
     SyncNotificationJNI();
 }
 
-JNIEXPORT jbyteArray JNICALL
-Java_com_worickb_audioplayer_PlaybackService_nativeGetIconFontBytes(JNIEnv* env, jclass) {
-    jsize sz = static_cast<jsize>(KTUI::kIconFontTTF.size());
-    jbyteArray arr = env->NewByteArray(sz);
-    if (arr && sz > 0) {
-        env->SetByteArrayRegion(arr, 0, sz, reinterpret_cast<const jbyte*>(KTUI::kIconFontTTF.data()));
-    }
-    return arr;
-}
-
-JNIEXPORT jstring JNICALL
-Java_com_worickb_audioplayer_PlaybackService_nativeGetIconGlyph(JNIEnv* env, jclass, jint kind) {
-    const char* glyph = KTUI_Icons::RepeatOff;
-    if (kind == 1) glyph = KTUI_Icons::Repeat;
-    else if (kind == 2) glyph = KTUI_Icons::Repeat1;
-    else if (kind == 3) glyph = KTUI_Icons::X;
-    return env->NewStringUTF(glyph);
-}
-
 JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_MainActivity_nativeUpdateResult(JNIEnv* env, jobject, jstring jTag, jstring jUrl, jboolean jNewer, jboolean jErr) {
     g_eng.app.checkingUpdate = false;
     std::string tag, url;
-    if (jTag) {
-        if (const char* u = env->GetStringUTFChars(jTag, nullptr)) {
-            tag = u;
-            env->ReleaseStringUTFChars(jTag, u);
-        }
-    }
-    if (jUrl) {
-        if (const char* u = env->GetStringUTFChars(jUrl, nullptr)) {
-            url = u;
-            env->ReleaseStringUTFChars(jUrl, u);
-        }
-    }
+    if (jTag) { if (const char* u = env->GetStringUTFChars(jTag, nullptr)) { tag = u; env->ReleaseStringUTFChars(jTag, u); } }
+    if (jUrl) { if (const char* u = env->GetStringUTFChars(jUrl, nullptr)) { url = u; env->ReleaseStringUTFChars(jUrl, u); } }
     if (jErr == JNI_TRUE) {
         g_eng.app.updateAvailable = false;
         g_eng.app.updateStatusText = "Sem conexão / Erro";
@@ -330,16 +298,12 @@ JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_MainActivity_nativeDestroy(JNIEnv*, jobject) {
     SavePlayerConfig();
     if (!g_eng.app.engine.hasTrack.load()) g_eng.app.engine.StopAndClose();
-    if (g_eng.vg) {
-        nvgDeleteGLES3(g_eng.vg);
-        g_eng.vg = nullptr;
-    }
+    if (g_eng.vg) { nvgDeleteGLES3(g_eng.vg); g_eng.vg = nullptr; }
 }
 
 JNIEXPORT void JNICALL
 Java_com_worickb_audioplayer_MainActivity_nativeResize(JNIEnv*, jobject, jint w, jint h, jint topInset, jint bottomInset) {
-    g_eng.width = w;
-    g_eng.height = h;
+    g_eng.width = w; g_eng.height = h;
     g_eng.ui.SetSafeAreaInsets(topInset, bottomInset);
 }
 
