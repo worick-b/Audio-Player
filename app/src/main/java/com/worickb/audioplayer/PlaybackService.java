@@ -19,8 +19,6 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
-import android.os.SharedMemory;
-import android.system.OsConstants;
 
 import java.nio.ByteBuffer;
 
@@ -241,15 +239,16 @@ public class PlaybackService extends Service {
     }
 
     private void ensureIconFontLoaded() {
-        if (iconTypeface == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (iconTypeface == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             byte[] ttf = nativeGetIconFontBytes();
             if (ttf != null && ttf.length > 0) {
-                try (SharedMemory shm = SharedMemory.create("ktui_icons", ttf.length)) {
-                    ByteBuffer map = shm.mapReadWrite();
-                    map.put(ttf);
-                    SharedMemory.unmap(map);
-                    shm.setProtect(OsConstants.PROT_READ);
-                    iconTypeface = new Typeface.Builder(shm.getFdDup()).build();
+                try {
+                    ByteBuffer direct = ByteBuffer.allocateDirect(ttf.length);
+                    direct.put(ttf);
+                    direct.flip();
+                    android.graphics.fonts.Font font = new android.graphics.fonts.Font.Builder(direct).build();
+                    android.graphics.fonts.FontFamily family = new android.graphics.fonts.FontFamily.Builder(font).build();
+                    iconTypeface = new Typeface.CustomFallbackBuilder(family).build();
                 } catch (Exception ignored) {}
             }
         }
