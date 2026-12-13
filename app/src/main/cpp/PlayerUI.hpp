@@ -375,9 +375,6 @@ public:
     }
 
     void RenderSideMenu(KTUI::Context& ctx) {
-        int prevAnimFps = ctx.style.animFps;
-        if (sideMenuOpen) ctx.style.animFps = 30;
-
         if (auto drawer = ctx.SideMenu("player_drawer", sideMenuOpen, 290)) {
             static const std::string kHdr = std::string(KTUI_Icons::Settings) + "  Menu & Ajustes";
             static const std::string kCloseIcon = std::string(KTUI_Icons::SquareX);
@@ -449,8 +446,6 @@ public:
                 ctx.OpenPopup("modal_licenses");
             }
         }
-
-        ctx.style.animFps = prevAnimFps;
     }
 
     void Render(KTUI::Context& ctx) {
