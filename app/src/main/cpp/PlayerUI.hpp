@@ -68,6 +68,43 @@ public:
         return s;
     }
 
+    static bool NaturalLess(std::string_view a, std::string_view b) {
+        size_t i = 0;
+        size_t j = 0;
+        auto isDigit = [](unsigned char ch) { return std::isdigit(ch) != 0; };
+        auto toLower = [](unsigned char ch) { return static_cast<unsigned char>(std::tolower(ch)); };
+
+        while (i < a.size() && j < b.size()) {
+            unsigned char ca = static_cast<unsigned char>(a.at(i));
+            unsigned char cb = static_cast<unsigned char>(b.at(j));
+            if (isDigit(ca) && isDigit(cb)) {
+                size_t startA = i;
+                size_t startB = j;
+                while (i < a.size() && a.at(i) == '0') ++i;
+                while (j < b.size() && b.at(j) == '0') ++j;
+                size_t nzA = i;
+                size_t nzB = j;
+                while (i < a.size() && isDigit(static_cast<unsigned char>(a.at(i)))) ++i;
+                while (j < b.size() && isDigit(static_cast<unsigned char>(b.at(j)))) ++j;
+                size_t lenA = i - nzA;
+                size_t lenB = j - nzB;
+                if (lenA != lenB) return lenA < lenB;
+                int cmp = a.substr(nzA, lenA).compare(b.substr(nzB, lenB));
+                if (cmp != 0) return cmp < 0;
+                size_t rawA = i - startA;
+                size_t rawB = j - startB;
+                if (rawA != rawB) return rawA < rawB;
+            } else {
+                unsigned char la = toLower(ca);
+                unsigned char lb = toLower(cb);
+                if (la != lb) return la < lb;
+                ++i;
+                ++j;
+            }
+        }
+        return (a.size() - i) < (b.size() - j);
+    }
+
     static std::string FormatTimeSec(double sec) {
         int total = std::max(0, static_cast<int>(std::floor(sec)));
         int h = total / 3600;
@@ -112,9 +149,11 @@ public:
                 }
             }
         }
-        std::sort(subDirs.begin(), subDirs.end());
+        std::sort(subDirs.begin(), subDirs.end(), [](const fs::path& a, const fs::path& b) {
+            return NaturalLess(a.filename().string(), b.filename().string());
+        });
         std::sort(mediaFiles.begin(), mediaFiles.end(), [](const MediaEntry& a, const MediaEntry& b) {
-            return a.name < b.name;
+            return NaturalLess(a.name, b.name);
         });
     }
 
