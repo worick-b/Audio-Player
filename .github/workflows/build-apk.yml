@@ -45,6 +45,57 @@ jobs:
             rm -f "ff_sdk_$ABI.zip"
           done
 
+      - name: Gerar Vector Drawables Lucide para Notificação e Tela de Bloqueio
+        run: |
+          python3 -m pip install --quiet fonttools
+          python3 - << 'EOF'
+          import io, os, re
+          from fontTools.ttLib import TTFont
+          from fontTools.pens.svgPathPen import SVGPathPen
+          from fontTools.pens.transformPen import TransformPen
+
+          hdr = open("include/KiraThorneUI_Icons.h", "r", encoding="utf-8").read()
+          targets = {
+              "X": "ic_lucide_x.xml",
+              "Repeat": "ic_lucide_repeat.xml",
+              "Repeat1": "ic_lucide_repeat1.xml",
+              "Repeat2": "ic_lucide_repeat2.xml",
+              "RepeatOff": "ic_lucide_repeat_off.xml",
+          }
+
+          arr_match = re.search(r"kIconFontTTF\s*=\s*\{([^}]+)\}", hdr, re.S)
+          ttf_bytes = bytes(int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]{2}", arr_match.group(1)))
+          font = TTFont(io.BytesIO(ttf_bytes))
+          cmap = font.getBestCmap()
+          glyf = font.getGlyphSet()
+          upm = float(font["head"].unitsPerEm)
+          asc = float(font["hhea"].ascent)
+          scale = 24.0 / upm
+
+          os.makedirs("app/src/main/res/drawable", exist_ok=True)
+          for cpp_name, fname in targets.items():
+              m = re.search(rf'\b{cpp_name}\s*=\s*"((?:\\x[0-9A-Fa-f]{{2}})+)"', hdr)
+              if not m:
+                  raise RuntimeError(f"Constante não encontrada: {cpp_name}")
+              raw = bytes(int(h, 16) for h in re.findall(r"\\x([0-9A-Fa-f]{2})", m.group(1)))
+              cp = ord(raw.decode("utf-8"))
+              gname = cmap[cp]
+              pen = SVGPathPen(glyf)
+              tpen = TransformPen(pen, (scale, 0.0, 0.0, -scale, 0.0, asc * scale))
+              glyf[gname].draw(tpen)
+              d = pen.getCommands()
+              xml = (
+                  '<vector xmlns:android="http://android.com"\n'
+                  '    android:width="24dp"\n'
+                  '    android:height="24dp"\n'
+                  '    android:viewportWidth="24"\n'
+                  '    android:viewportHeight="24">\n'
+                  f'    <path android:fillColor="#FFFFFFFF" android:pathData="{d}" />\n'
+                  '</vector>\n'
+              )
+              open(f"app/src/main/res/drawable/{fname}", "w", encoding="utf-8").write(xml)
+          EOF
+
       - name: Garantir AndroidManifest.xml válido
         run: |
           mkdir -p app/src/main
