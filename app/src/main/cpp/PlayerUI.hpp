@@ -50,7 +50,6 @@ public:
     uint64_t sleepDeadlineMs = 0;
 
     bool sideMenuOpen = false;
-    bool menuOpenedThisFrame = false;
     uint64_t lastMenuToggleMs = 0;
 
     bool CanToggleSideMenu() noexcept {
@@ -211,7 +210,6 @@ public:
             if (ctx.Button(std::string(KTUI_Icons::Menu), 46, 34, ctx.style.secondaryBtn, ctx.style.secondaryBtnHover)) {
                 if (CanToggleSideMenu()) {
                     sideMenuOpen = !sideMenuOpen;
-                    menuOpenedThisFrame = sideMenuOpen;
                 }
             }
 
@@ -501,7 +499,6 @@ public:
         if (needsStoragePermission) ctx.OpenPopup("modal_perm");
         RenderModals(ctx);
         RenderSideMenu(ctx);
-        menuOpenedThisFrame = false;
         dirChangedThisFrame = false;
     }
 };
